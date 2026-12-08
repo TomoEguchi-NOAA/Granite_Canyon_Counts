@@ -1,6 +1,6 @@
 // =====================================================================
 // Richards hierarchical state-space model, ENP gray whale abundance,
-// Granite Canyon CA.  Stan port of model_Richards_HSSM_M1a2.jags
+// Granite Canyon CA.  Stan port of model_Richards_HSSM_M1a2.jags by Claude.
 // M1 = S1 and S2 both season-specific;  a2 = Negative Binomial
 //
 // mod5: Non-centered observer effects + optional ZERO INFLATION.
