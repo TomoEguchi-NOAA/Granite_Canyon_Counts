@@ -2,8 +2,8 @@
 # with some modification to them
 
 # Stan_Richards_Model_Comparison.R
-# LOOIC (elpd) indicated that M1a2 with zero inflation was the 
-# best model, with M1a2 without zero inflation in the second
+# LOOIC (elpd) indicated that M1a2 with zero-inflation (ZI1) was the 
+# best model, with M1a2 without zero-inflation (ZI0) n the second
 # dLOOIC = 29.2. These two models are modified to see if they
 # can be better. Here is the list of tweaking:
 # 
@@ -125,7 +125,7 @@ params <- c("S1", "S2", "P", "sigma_shape",
             "Max", "log_N_latent",
             "peak_day_decade", "beta1_P", "phi")
 
-best.out <- readRDS("RData//Richards_HSSM_M1a2_0gamma_mod5_ZI0_stan_info.rds")
+best.out <- readRDS("RData//Richards_HSSM_M1a2_0gamma_mod5_ZI1_stan_info.rds")
 sd.1 <- best.out$stan.data
 ## NEED TO DEFINE THESE FIRST. THEY ARE USED IN THE INTITS FUNCTION 2026-08-13
 ## sd IS STAN DATA. GENERIC STAN INPUT DATA ARE NEEDED
@@ -169,7 +169,7 @@ if (!file.exists("RData//sensitivity_1_out.rds")){
 }
 # This model selection process ended up with 1gamma models
 # are better than 0gamma models. ZI0 is LOOIC(ZI1) + 38.6
-# The best modesl are M1a2_1gamma_mod5_ZI1 and M1a2_1gamma_mod5_ZI0
+# The best models are M1a2_1gamma_mod5_ZI1 and M1a2_1gamma_mod5_ZI0
 
 # Sensitivity 2: Add a second gamma parameter
 
