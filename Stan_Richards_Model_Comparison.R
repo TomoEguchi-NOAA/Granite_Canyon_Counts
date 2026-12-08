@@ -195,27 +195,53 @@ Top.4 <- LOOIC.df[1:4, "ID"] %>%
 # Excluding NB models:
 loo::loo_compare(LOO.out[Top.4]) %>%
   data.frame() %>%
-  mutate(Model = LOOIC.df[1:4, "Model"])-> loo.comp.df
+  mutate(Model = LOOIC.df[1:4, "Model"],
+         dLOOIC = looic - min(looic))-> loo.comp.df
+
+# Convergence statistics for the top 4 models
+top.4.global.summary <- stan.global.summary[Top.4]
+top.4.global.summary <- Map(cbind, top.4.global.summary, model = Top.4)
+
+top.4.pareto.k <- lapply(LOO.out[Top.4], 
+                   FUN = function(x) x$diagnostics$pareto_k)
+
+top.4.big.pareto.k <- do.call(cbind, top.4.pareto.k) %>%
+  apply(MARGIN = 2, FUN = function(x) length(which(x > 0.7)))
+
+top.4.global.summary.df <- do.call(rbind, top.4.global.summary) 
+
+top.4.global.summary.df %>%
+  group_by(model) %>%
+  summarize(n.big.rhat = length(which(rhat > 1.01)),
+            min.ESS.bulk = min(ess_bulk, na.rm = T), 
+            min.ESS.tail = min(ess_tail, na.rm = T)) %>%
+  mutate(n.big.Pareto = top.4.big.pareto.k,
+         Model = models[Top.4]) -> summary.conv
+
+loo.comp.df %>%
+  left_join(summary.conv, by = "Model") -> conv.stats
 
 if (!file.exists("RData//LOO_compare.rds"))
-  saveRDS(loo.comp.df, "RData//LOO_compare.rds")
+  saveRDS(conv.stats, "RData//LOO_compare.rds")
 
-best.model <- Top.4[1]    # running all models but excluding NB models
-pk <- LOO.out[[best.model]]$diagnostics$pareto_k
 
+best.model <- Top.4[1]    
 best.model.name <- models[best.model]
 
-# Bring in the data for the best fit model - some switches in the data list 
-# are different among models:
-# fit.info <- readRDS(paste0("RData//Richards_HSSM_", best.model.name, "_stan_info.rds"))
-# stan.data <- fit.info$stan.data
 
-which(pk > 0.7)
-if (length(which(pk>0.7)) > 0){
-  sd <- stan.data
-  data.frame(day = sd$day_idx, 
-             year = sd$year_idx, 
-             n = sd$n)[which(pk > 0.7), ]
-  
-}
+
+# 
+# # Bring in the data for the best fit model - some switches in the data list 
+# # are different among models:
+# # fit.info <- readRDS(paste0("RData//Richards_HSSM_", best.model.name, "_stan_info.rds"))
+# # stan.data <- fit.info$stan.data
+# 
+# which(pk > 0.7)
+# if (length(which(pk>0.7)) > 0){
+#   sd <- stan.data
+#   data.frame(day = sd$day_idx, 
+#              year = sd$year_idx, 
+#              n = sd$n)[which(pk > 0.7), ]
+#   
+# }
 
