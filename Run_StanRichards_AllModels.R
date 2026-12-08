@@ -3,7 +3,13 @@
 # Translation of the JAGS Richards model to Stan is possible because 
 # if N ~ Poisson(A) and n | N ~ Binomial(N, p), then n ~ Poisson(Ap) exactly;
 # 
-# The manuscript's whole argument for single-observer estimation rests on anchoring baseline detection at 0.80 via an informative prior — but this code doesn't do that. With N and p both free and only single-observer counts, the ridge is essentially flat, and the sampler will wander along it forever. This alone could account for the failure independently of the clamp. Corrected to a normal prior centred at logit(0.80) = 1.3863, with the SD passed as data - can do sensitivity analysis. SD of the detection probability was set at 0.1622 as the default.
+# The manuscript's whole argument for single-observer estimation rests on anchoring 
+# baseline detection at 0.80 via an informative prior — but this code doesn't do that. 
+# With N and p both free and only single-observer counts, the ridge is essentially 
+# flat, and the sampler will wander along it forever. This alone could account for 
+# the failure independently of the clamp. Corrected to a normal prior centered at 
+# logit(0.80) = 1.3863, with the SD passed as data - can do sensitivity analysis. 
+# SD of the detection probability was set at 0.1622 as the default.
 # 
 # 
 rm(list = ls())
@@ -62,9 +68,18 @@ lkhd.NB.vec <- c(1,0)
 # storage.mode(start_idx) <- "integer"
 # storage.mode(end_idx)   <- "integer"
 
-# The following plot can be useful: Set it aside for the manuscript. Predicted-versus-observed counts across all watch periods and all 34 seasons, correlation 0.88, with the scatter fanning out proportionally to the mean exactly as a negative binomial should — that is a direct, visual answer to reviewer #2. It shows the Richards curve tracking the observed counts across the full range without any spline flexibility, and the mean-variance relationship supporting the NB choice.
+# The following plot can be useful: Set it aside for the manuscript. 
+# Predicted-versus-observed counts across all watch periods and all 34 seasons, 
+# correlation 0.88, with the scatter fanning out proportionally to the mean 
+# exactly as a negative binomial should — that is a direct, visual answer to 
+# reviewer #2. It shows the Richards curve tracking the observed counts across 
+# the full range without any spline flexibility, and the mean-variance relationship 
+# supporting the NB choice.
 
-# It's also most of the posterior predictive check your Methods promise and never deliver. Regenerate it from posterior draws rather than plug-in medians, add the 95% predictive band, and colour by season — that plus the within-season residual autocorrelation check gives you the whole GOF section.
+# It's also most of the posterior predictive check. 
+# Regenerate it from posterior draws rather than plug-in medians, 
+# add the 95% predictive band, and color by season — that plus the within-season 
+# residual autocorrelation check gives you the whole GOF section.
 # 
 # reconstruct kappa at the JAGS posterior medians, using the STAN data list
 # Pm <- apply(jm.out$jm$sims.list$P, 2, median)
@@ -79,13 +94,10 @@ lkhd.NB.vec <- c(1,0)
 # plot(pred, stan_data$n); abline(0,1,col="red")
 # cor(pred, stan_data$n)
 
-# Create an inits function
-
-# all models were fit into one file with various switches:
-#model.version <- "mod4"
+# all models were fit into one file (mod5_ZI) with various switches:
 model.version <- "mod5_ZI"
 zi_mode <- 0 # 0, 1, or 2
-estimate_gamma <- 0
+estimate_gamma <- 0  # or 1
 
 file <- file.path(paste0("models//model_Richards_HSSM_", model.version, ".stan"))
 #model <- list()
