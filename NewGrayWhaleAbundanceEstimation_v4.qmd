@@ -48,14 +48,16 @@ library(mgcv)
 
 source("Granite_Canyon_Counts_fcns.R")
 
+## This version uses output from Stan. Previous versions used JAGS. 
+
 options(mc.cores = 5)
 
 set_flextable_defaults(font.size = 10,
                        font.family = "Calibri",
                        table.layout = "autofit")
 
-# Unicode for Rhat:
-R_hat <- "R\u0302"
+# Unicode for Rhat:  $\hat{R}$ works better.
+#R_hat <- "R\u0302"
 
 YEAR <- 2026
 min.dur <- 60#
@@ -127,7 +129,7 @@ $$ C_{1,d,y} = \left( 1 + (2\theta - 1) e^{\frac{P_y - d}{-S_{1,y}}} \right)^{-\
 
 $$ C_{2,d,y} = \left( 1 + (2\theta - 1) e^{\frac{P_y - d}{S_{2,y}}} \right)^{-\frac{1}{\theta}} $$ {#eq-C2}
 
-where $d > 0$ is the number of days since an arbitrary start date, $S_1 > 0$ and $S_2 > 0$ define the slopes of the trailing and leading edges, respectively, $P_y$ defines where the peak is relative to the range of $d$, where $\text{min}(d) < P_y < \text{max}(d)$, $N_{Min}$ is the number of whales migrating outside of a migration season ($N_{Min} = 0$), $\theta = e^{\gamma}$ is a variable that defines the width of the peak through  $\gamma$, and $N_{Max,y} >> N_{Min}$. $N_{Max,y}$ represents a scaling parameter for the curve amplitude, which may be fixed or estimated. With the condition $N_{Min} = 0$, the @eq-Richards reduces to:
+where $d > 0$ is the number of days since an arbitrary start date, $S_1 > 0$ and $S_2 > 0$ define the slopes of the trailing and leading edges, respectively, $P_y$ defines where the peak is relative to the range of $d$, where $\text{min}(d) < P_y < \text{max}(d)$, $N_{Min}$ is the number of whales migrating outside of a migration season ($N_{Min} = 0$), $\theta = e^{\gamma}$ is a variable that defines the width of the peak through $\gamma$, and $N_{Max,y} >> N_{Min}$. $N_{Max,y}$ represents a scaling parameter for the curve amplitude, which may be fixed or estimated. With the condition $N_{Min} = 0$, the @eq-Richards reduces to:
 
 $$N_{d,y} = N_{Max,y} \times (C_{1,d,y} \times C_{2,d,y})$$ {#eq-Richards-1}
 
@@ -161,7 +163,7 @@ $$ logit(p_{j, s, y}) = \alpha_{O_{j, s, y}} + \beta_{B} \times B_{j, y} + \beta
 
 Estimating both abundance ($N$) and detection probability ($p$) simultaneously from single-observer count data introduces non-identifiability. To avoid this confounding, the baseline detection probability was anchored using an informative prior. Durban et al. (2015) conducted a paired-observer study at the Granite Canyon survey site and estimated a baseline detectability of 0.80. I incorporated this prior information into the detection probability, where the observer effect was centered on a logit of 1.39 (corresponding to $p = 0.80$). This framework allowed individual observers to vary relative to one another based on the data, while anchoring the overall mean.
 
-The common likelihood for count data is the Poisson distribution. 
+The common likelihood for count data is the Poisson distribution.
 
 $$ n_{j, s, y} \sim POI(\kappa_{j, s, y})  $$ {#eq-Poisson-likelihood}
 
@@ -171,14 +173,13 @@ $$ n_{j, s, y} \sim NB(q_{j, s, y}, \phi) $$ {#eq-NB_likelihood}
 
 where $q = \theta/(\phi + \kappa)$. When $\phi \to \infty$, the Negative Binomial distribution becomes equivalent to the Poisson distribution [@bolker2008; @mccullagh1991].
 
-Finally, a zero-inflation extension was developed to characterize the excess zeros identified by the posterior predictive checks. 
+Finally, a zero-inflation extension was developed to characterize the excess zeros identified by the posterior predictive checks.
 
-$$ Pr(n_i = 0) = \psi_i + (1 - \psi_i) f(0|\kappa_i, \theta) $$
-$$ Pr(n_i = k) = (1 - \psi_i)f(k|\kappa_i,\theta), \qquad k > 0 $$
+$$ Pr(n_i = 0) = \psi_i + (1 - \psi_i) f(0|\kappa_i, \theta) $$ $$ Pr(n_i = k) = (1 - \psi_i)f(k|\kappa_i,\theta), \qquad k > 0 $$
 
 A constant probability was used as the base case.
 
-$$ \text{logit}(\psi_i) = \alpha_0 $$ 
+$$ \text{logit}(\psi_i) = \alpha_0 $$
 
 where $f$ is the likelihood function (Poisson or Negative Binomial). The possibility that the probability is a function of the expected counts ($\kappa$), rather than constant, was tested in the sensitivity analysis.
 
@@ -220,8 +221,6 @@ for (nm in names(header_labels)) {
 
 ```
 
-
-
 ```{r}
 #| echo: false
 #| message: false
@@ -257,25 +256,23 @@ In the Durban et al. analysis, the annual migration at the survey station was de
 
 The new approach was used to analyze the entire dataset from the 1967/1968 season onward, and the results were compared to the estimates reported in Lang et al. (2026). To apply the new approach to historical data, sighting data between the 1967/1968 and 2006/2007 seasons were obtained from the *ERAnalysis* package (<https://github.com/jlaake/ERAnalysis>, Laake 2012). An R script was written to convert the historical sightings data in the *ERAnalysis* package to an input object required for the new analysis. Data from the 2007/2008 to 2025/2026 seasons were extracted from raw data files using another R script. All shifts of at least 60 minutes with the Beaufort sea state of \< 5 and the visibility code of \< 5 were included in the analysis. Laake et al.’s approach was applied to the entire dataset after formatting new data from the 2007/2008 season into the input object for the *ERAnalysis* package. Because no information was available to match sightings of groups between the two stations in the 2009/2010 and 2010/2011 seasons, a correction factor, i.e., a multiplier to convert “naïve” to “corrected,” which accounted for missed groups by the primary observer, from double-observer years, was applied.
 
-The new models were fitted to the data using Stan () in the R statistical environment (ver `r version$major`.`r version$minor`), using the *cmdstanr* package (). For each model, four MCMC chains were run for 1,500 steps each as warm up, followed by 2,000 steps of sampling. The convergence of MCMC was assessed using the rank-normalized $\hat{R}$ statistic and effective sample sizes (ESS) [@vehtari_rank-normalization_2021], using the *posterior* package. Following Vehtari et al. (2021), a minimum bulk and tail ESS of 100 per chain were assumed, i.e., ESS $> 400$. For models that converged sufficiently, Pareto-k statistics were used to identify influential data points [@vehtari_practical_2017] using the *loo* (Vehtari et al. 2024) and *posterior* packages. 
+The new models were fitted to the data using Stan () in the R statistical environment (ver `r version$major`.`r version$minor`), using the *cmdstanr* package (). For each model, four MCMC chains were run for 1,500 steps each as warm up, followed by 2,000 steps of sampling. The convergence of MCMC was assessed using the rank-normalized $\hat{R}$ statistic and effective sample sizes (ESS) [@vehtari_rank-normalization_2021], using the *posterior* package. Following Vehtari et al. (2021), a minimum bulk and tail ESS of 100 per chain were assumed, i.e., ESS $> 400$. For models that converged sufficiently, Pareto-k statistics were used to identify influential data points [@vehtari_practical_2017] using the *loo* (Vehtari et al. 2024) and *posterior* packages.
 
-Model performance was compared using the LOOIC (Leave-One-Out Information Criteria) statistic via the *rstanarm* (Goodrich et al. 2025) and *loo* packages. 
+Model performance was compared using the LOOIC (Leave-One-Out Information Criteria) statistic via the *rstanarm* (Goodrich et al. 2025) and *loo* packages.
 
-Once the best model was selected, a series of sensitivity analyses were conducted. 
-(0) Replacing the fixed shape exponent $\gamma = 1$ with a prior distribution:
+Once the best model was selected, a series of sensitivity analyses were conducted. (0) Replacing the fixed shape exponent $\gamma = 1$ with a prior distribution:
 
 $$ \gamma \sim N(0, 1^2)T(-0.6, \infty) $$
 
 (1) Alternative prior mean for the shape exponent $\gamma$:
 
-$$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$
-The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards. 
+$$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$ The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards.
 
 (2) Alternative prior scale for the shape exponent $\gamma$:
 
 $$ \gamma \sim N(0, 2^2)T(-0.6, \infty) $$
 
-(3) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors: 
+(3) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
 
 $$ \text{log}N_{max,y} \overset{\text{iid}}{\sim}N(7.6, 5^2), \qquad y = 1, \dots, Y $$
 
@@ -289,19 +286,15 @@ The variance ($0.1622^2$) was obtained from Durban et al. (2015).
 
 (5) No temporal trend in peak timing ($P$):
 
-$$ \beta_{1,P} \equiv 0$$ 
-$$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
+$$ \beta_{1,P} \equiv 0$$ $$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
 
 (6) Shared non-parametric shape deviation from the Richards equation among seasons:
 
-$$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$
-where the first three terms of the right hand side of the equation are the Richards equation. 
+$$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$ where the first three terms of the right hand side of the equation are the Richards equation.
 
-$$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$
-where W was tested for either 20 5-day periods or 10 10-day periods over each 100-day season. 
+$$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$ where W was tested for either 20 5-day periods or 10 10-day periods over each 100-day season.
 
 (7) Making the zero-inflation as a function of the mean counts:
-
 
 $$ \text{logit}(\psi_i) = \alpha_0 + \alpha_1(\text{log}\kappa_i - \bar{\text{log}\kappa}) $$
 
@@ -318,13 +311,12 @@ To ensure reproducibility and streamline future annual abundance estimation at G
 #| message: false
 #| warning: false
 
-# Model comparison was completed in Jags_Richards_ModelComparison.R and
+# Model comparison was completed in Stan_Richards_Model_Comparison.R and
 # results saved in a .rds file. To change that, run the script again.
 # 
-out.table <- readRDS(paste0("RData//Richards_ModelComparison_", YEAR, ".rds"))
-
+out.table <- readRDS("RData//LOO_compare.rds")
 out.table %>% 
-  select(model, n.params, n.big.Rhat, n.bad.Pareto, min.ESS.bulk, min.ESS.tail, dLOOIC) %>% 
+  select(Model, n.big.rhat, n.big.Pareto, min.ESS.bulk, min.ESS.tail, dLOOIC) %>% 
   tibble() -> models.comp
 
 
@@ -342,58 +334,62 @@ out.table %>%
 # lazy-load database has a hard limit: it cannot store objects larger than 2GB 
 # (which R refers to internally as "long vectors").
 
-# Because jm.out MCMC array is massive, R crashes when knitr attempts to 
+# Because MCMC array is massive, R crashes when knitr attempts to 
 # cache it at the end of the chunk.
 
-#rm(list = c(".out"))
 # I removed the run-date from the file name - the run-date is automatically added
 # to the file name, so remove it before running this code. Otherwise, the "cannot open..."
 # error comes back. 
-ver <- "M1a2_1gamma" #5 #out.table$model[1] #5
+# 
+# bring in the best model results
+ver <- models.comp[1, "Model"] %>% pull()
+model.name <- strsplit(ver, "_")[[1]][1]
+
 fit.stan <- readRDS(paste0("RData//Richards_HSSM_",
                            ver, "_stan.rds"))
+
+info.stan <- readRDS(paste0("RData//Richards_HSSM_", 
+                            ver, "_stan_info.rds"))
 
 # bring in the convergence statistics:
 # This is a list of length 4. They are LOOIC, Rhat, ESS.bulk and ESS.tail
 # Each item has a length equals to the number of models ran. 
-ver.idx <- which(all.model.names == ver)
+ver.idx <- which(all.model.names == model.name)
 list.convergence <- readRDS(paste0("RData//Richards_Convergence_", YEAR, ".rds"))
 
 # LOOIC and Pareto-k stats
-LOOIC.n <- list.convergence$LOOIC[ver.idx] 
+LOOIC.n <- list.convergence$LOOIC[[ver.idx]] 
 
-# better ESS computations:
-summary.posterior <- jm.out$posterior.summary
-
+# ESS
 ESS.bulk <- list.convergence$ESS.bulk[[ver.idx]]
 ESS.tail <- list.convergence$ESS.tail[[ver.idx]]
 
-# Match Pareto-k and data. Note that days 1 and 100 should be removed.
-n.array <- jm.out$jags.input$jags.data$n
-days <- jm.out$jags.input$jags.data$day
-watch.length <- jm.out$jags.input$jags.data$watch.length
-
-all.start.year <- c(jm.out$jags.input$jags.input.Laake$all.start.year,
-                    jm.out$jags.input$jags.input.new$start.years)
+# Bring in the input data for the analysis:
+all.start.year <- info.stan$jags.data$start.years
 
 # Create a dataframe with all years, including unsampled years.
-all.years <- data.frame(start.year = seq(min(all.start.year), max(all.start.year))) %>%
+all.years <- data.frame(start.year = seq(min(all.start.year), 
+                                         max(all.start.year))) %>%
   mutate(Season = paste0(start.year, "/", start.year + 1))
 
 # Look at the annual abundance estimates:
-Nhat. <- data.frame(Season = paste0(all.start.year, "/",
-                                    all.start.year+1),
-                    Nhat = jm.out$jm$q50$Corrected.Est,
-                    LCL = jm.out$jm$q2.5$Corrected.Est,
-                    UCL = jm.out$jm$q97.5$Corrected.Est) %>%
-  right_join(all.years, by = "Season") %>%
-  arrange(start.year) %>%
-  mutate(Method = paste0("Eguchi ", ver))
+fit.stan$summary("Corrected_Est",
+                 default_summary_measures(), 
+                 default_convergence_measures(),
+                 extra_quantiles = ~quantile2(., probs = c(0.025, 0.975))) %>%
+  mutate(start.year = all.start.year,
+         Method = paste0("Eguchi ", model.name)) %>%
+  mutate(Season = paste0(all.start.year, "/",
+                         all.start.year+1)) %>%
+  select(Season, start.year, median, q2.5, q97.5, Method) %>%
+  rename(Nhat = median,
+         LCL = q2.5,
+         UCL = q97.5) -> Nhat.
 
 # Create an observed counts dataframe
-obs.day <- jm.out$jags.input$jags.data$day[,1,]
-obs.n <- jm.out$jags.input$jags.data$n[,1,]
-obs.prop <- jm.out$jags.input$jags.data$watch.length[,1,]
+obs.day <- info.stan$jags.data$day[,1,]
+obs.n <- info.stan$jags.data$n[,1,]
+obs.prop <- info.stan$jags.data$watch.length[,1,]
 obs.prop <- rbind(c(rep(0, ncol(obs.n))),
                   obs.prop,
                   c(rep(0, ncol(obs.n))))
@@ -421,35 +417,37 @@ for (k1 in 1:length(all.start.year)){
 }
 
 # This is for daily estimates
-N.hats.day <- data.frame(Season = rep(paste0(all.start.year, 
-                                             "/", all.start.year+1),
-                                      
-                                      each = nrow(jm.out$jm$mean$mean.N)), 
-                         start.year = rep(all.start.year,
-                                          each = nrow(jm.out$jm$mean$mean.N)),
-                         Day = rep(1:nrow(jm.out$jm$mean$mean.N), 
-                                   times = length(all.start.year)),
-                         Mean = as.vector(jm.out$jm$mean$mean.N),
-                         LCL = as.vector(jm.out$jm$q2.5$mean.N),
-                         UCL = as.vector(jm.out$jm$q97.5$mean.N),
-                         obs.n = obs.n.df$n,
-                         prop = obs.n.df$prop,
-                         Method = paste0("Eguchi ", ver)) %>%
-  mutate(Nhat = obs.n/prop)
+fit.stan$summary("log_N_latent",
+                 default_summary_measures(), 
+                 default_convergence_measures(),
+                 extra_quantiles = ~quantile2(., probs = c(0.025, 0.975))) %>% # -> tmp
+  mutate(start.year = rep(all.start.year, each = 100),
+         Method = paste0("Eguchi ", model.name),
+         Day = rep(1:100, times = length(all.start.year)),
+         obs.n = obs.n.df$n,
+         prop = obs.n.df$prop,
+         Nhat = obs.n/prop) %>%
+  mutate(Season = paste0(start.year, "/",
+                         start.year+1)) %>%
+  select(Season, start.year, mean, q2.5, q97.5, Day, obs.n, prop, Nhat, Method) %>%
+  rename(Mean = mean,
+         LCL = q2.5,
+         UCL = q97.5) -> N.hats.day
 
-# Daily estimates plots
+# Daily estimates plots - they are in the log scale.
 p.daily.Richards <- ggplot(N.hats.day %>% 
                              group_by(Season) %>%
                              arrange(by = Day)) + 
-  geom_ribbon(aes(x = Day, ymin = LCL, ymax = UCL),
+  geom_ribbon(aes(x = Day, ymin = exp(LCL), ymax = exp(UCL)),
               fill = "blue", alpha = 0.5) +
-  geom_path(aes(x = Day, y = Mean)) + 
+  geom_path(aes(x = Day, y = exp(Mean))) + 
   geom_point(aes(x = Day, y = Nhat), color = "darkgreen") +
   facet_wrap(~ Season) +
   theme_bw()
 
-save.fig.fcn(fig = p.daily.Richards, 
-               file.name = paste0("figures//Daily_Eguchi_", ver, "_", ".png"), 
+if (save.fig)
+  save.fig.fcn(fig = p.daily.Richards, 
+               file.name = paste0("figures//Daily_Eguchi_", model.name, "_", ".png"), 
                replace = T, 
                dpi = dpi.set, device = "png",
                height = 10, width = 10, units = "in",
@@ -468,19 +466,19 @@ Reported.estimates <- read.csv(file = paste0("Data//Nhats_", YEAR, ".csv")) %>%
 
 ### Model Selection
 
-The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized `r R_hat` values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged. 
+The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized `r R_hat` values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged.
 
-LOOIC indicated that M1a2 models (with and without zero-inflation) were the top two models, where the difference in LOOIC values was approximately 29. These two models were selected for sensitivity analysis to further refine selected parameters in the model. 
+LOOIC indicated that M1a2 models (with and without zero-inflation) were the top two models, where the difference in LOOIC values was approximately 29. These two models were selected for sensitivity analysis to further refine selected parameters in the model.
 
-Posterior predictive simulations indicated that the Negative Binomial likelihood predicted with year-specific $S_1$ and $S_2$ was best (TABLE). Its LOOIC value was lowest as well. Pareto-k diagnostics indicated reliable Pareto Smoothed Importance Sampling - Leave One Out (PSIS-LOO) approximation for all but one of the `r nrow()` observations. The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r ver` should be reliable.
+Posterior predictive simulations indicated that the Negative Binomial likelihood predicted with year-specific $S_1$ and $S_2$ was best (TABLE). Its LOOIC value was lowest as well. Pareto-k diagnostics indicated reliable Pareto Smoothed Importance Sampling - Leave One Out (PSIS-LOO) approximation for all but one of the `r nrow()` observations. The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r model.name` should be reliable.
 
 ### Sensitivity Analysis
 
-When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of the model improved, with estimated $\gamma$ to be ... Consequently, this model replaced the original M1a2 model. Subsequent sensitivity analyses on $\gamma$ (Sensitivity 2 and 3) did not change the outcome (PPC results, ELPD, Pareto-k, LOOIC, estimated abundance) substantially. Results of other sensitivity analyses here. 
+When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of the model improved, with estimated $\gamma$ to be ... Consequently, this model replaced the original M1a2 model. Subsequent sensitivity analyses on $\gamma$ (Sensitivity 2 and 3) did not change the outcome (PPC results, ELPD, Pareto-k, LOOIC, estimated abundance) substantially. Results of other sensitivity analyses here.
 
 ### Zero-Inflated models
 
-During the PPC analysis on the M1a2-gamma model, excess zeros were found. In order to separate the structural zeros from observation stochasticity, zero-inflated models were developed and fitted to the data. 
+During the PPC analysis on the M1a2-gamma model, excess zeros were found. In order to separate the structural zeros from observation stochasticity, zero-inflated models were developed and fitted to the data.
 
 ```{r Winbugs-results, error=FALSE}
 #| echo: false
@@ -662,7 +660,7 @@ p.daily. <- ggplot(N.hats.day.all %>% group_by(Season)) +
 
 if (save.fig)
   save.fig.fcn(fig = p.daily., 
-               file.name = paste0("figures//Daily_Eguchi_", ver, "_Durban.png"), 
+               file.name = paste0("figures//Daily_Eguchi_", model.name, "_Durban.png"), 
                replace = T, 
                dpi = dpi.set, device = "png",
                height = 5, width = 7, units = "in",
@@ -710,7 +708,7 @@ tmp.1 %>%
   mutate(Method2 = factor(Method, 
                           levels = c("Laake", 
                                      "Durban", 
-                                     paste0("Eguchi ", ver)))) %>%
+                                     paste0("Eguchi ", model.name)))) %>%
   select(Season, Nhat, LCL, UCL, start.year, Method2) %>%
   mutate(CI.width = UCL - LCL) %>%
   rename(Method = Method2) -> all.estimates
@@ -745,7 +743,7 @@ p.Nhats <- ggplot(all.estimates.plot) +
 if (save.fig)
   save.fig.fcn(fig = p.Nhats,
                file.name = paste0("figures//Nhats_", 
-                                  ver, "_min", min.dur, 
+                                  model.name, "_min", min.dur, 
                                   "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
@@ -802,13 +800,13 @@ all.estimates %>% na.omit() %>%
   mutate(time = start.year - min(start.year)) -> all.estimates.gam
   
 all.estimates.gam %>%
-  filter(Method == paste0("Eguchi ", ver)) %>% 
+  filter(Method == paste0("Eguchi ", model.name)) %>% 
   filter(start.year > 2005) %>%
   mutate(year = time - min(time)) -> gam.estimates.2006.Eguchi
 
 
 all.estimates.gam %>%
-  filter(Method == paste0("Eguchi ", ver)) %>% 
+  filter(Method == paste0("Eguchi ", model.name)) %>% 
   mutate(year = time - min(time)) -> gam.estimates.all.Eguchi
 
 all.estimates.gam %>% 
@@ -879,7 +877,7 @@ pred.data.2006 %>%
          SE = gam.preds.2006.Eguchi$se.fit,
          upper_CI = gam.preds.2006.Eguchi$fit + (1.96 * SE),
          lower_CI = gam.preds.2006.Eguchi$fit - (1.96 * SE),
-         Method = paste0("Eguchi ", ver)) -> pred.2006.Eguchi
+         Method = paste0("Eguchi ", model.name)) -> pred.2006.Eguchi
 
 pred.data.2006 %>%
   mutate(fit = gam.preds.2006.Laake$fit,
@@ -900,7 +898,7 @@ pred.2006 <- rbind(pred.2006.Eguchi, pred.2006.Durban, pred.2006.Laake) %>%
   mutate(Method = factor(Method1, 
                          levels = c("Laake", 
                                     "Durban",
-                                    paste0("Eguchi ", ver))))
+                                    paste0("Eguchi ", model.name))))
   #mutate(method.f = as.factor(method))
 
 pred.data.all %>%
@@ -908,7 +906,7 @@ pred.data.all %>%
          SE = gam.preds.all.Eguchi$se.fit,
          upper_CI = gam.preds.all.Eguchi$fit + (1.96 * SE),
          lower_CI = gam.preds.all.Eguchi$fit - (1.96 * SE),
-         Method = paste0("Eguchi ", ver)) -> pred.all.Eguchi
+         Method = paste0("Eguchi ", model.name)) -> pred.all.Eguchi
 
 pred.data.all %>%
   mutate(fit = gam.preds.all.Laake$fit,
@@ -920,7 +918,7 @@ pred.data.all %>%
 pred.all <- rbind(pred.all.Eguchi, pred.all.Laake) %>%
   rename(Method1 = Method) %>%
   mutate(Method = factor(Method1, 
-                         levels = c("Laake", paste0("Eguchi ", ver))))
+                         levels = c("Laake", paste0("Eguchi ", model.name))))
 
 
 p.gam.2006.fit <- ggplot(data = pred.2006) +
@@ -962,7 +960,7 @@ p.gam.all.fit <- ggplot(data = pred.all) +
 
 if (save.fig)
   save.fig.fcn(fig = p.gam.2006.fit,
-               file.name = paste0("figures//gam_fit_", ver, "_", dpi.set, "dpi.png"),
+               file.name = paste0("figures//gam_fit_", model.name, "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
@@ -970,7 +968,7 @@ if (save.fig)
 lm.Eguchi <- lm(log(Nhat) ~ time, 
                 data = all.estimates.gam %>% 
                   filter(start.year > 2013, 
-                         Method == paste0("Eguchi ", ver)))
+                         Method == paste0("Eguchi ", model.name)))
 
 lm.Laake <- lm(log(Nhat) ~ time, 
                data = all.estimates.gam %>% 
@@ -993,43 +991,31 @@ For general linear models ($\text{log}(\hat{N}) = \text{time} + \epsilon$, $\eps
 #| message: false
 #| warning: false
 
-posteriors.Fixed <- plot.trace.dens(jm.out$jm, 
-                                    var.name = ".Fixed")
+post.BF.VS <- fit.stan$draws(c("BF_Fixed", "VS_Fixed"))
+custom_labels <- c( "BF_Fixed" = "B",
+                    "VS_Fixed" = "V")
 
-posteriors.Fixed$df %>%
-  mutate(par.name.new = ifelse(par.name == "VS.Fixed", "V", "B")) %>%
-  mutate(par.name.new.f = factor(par.name.new, 
-                                 levels = c("V", "B"))) -> VS.BF.df
-
-custom_labels <- c(`V` = "beta[V]",
-                   `B` = "beta[B]")
-
-p.posteriors.VS.BF <- ggplot(VS.BF.df) +
-  geom_density(aes(x = sample)) +
-  facet_wrap(~ par.name.new.f, scales = "free_x", 
-             labeller = as_labeller(custom_labels, default = label_parsed)) +
+p.posteriors.VS.BF <- mcmc_dens(post.BF.VS,
+                                pars = c("BF_Fixed", "VS_Fixed"),
+                                facet_args = list(labeller = as_labeller(custom_labels))) + 
   xlab("") + ylab("Density") +
   theme_bw()
 
-# p.posteriors.Fixed <- ggplot(posteriors.Fixed$df) +
-#   geom_density(aes(x = sample)) +
-#   facet_wrap(~ par.name.ordered, scales = "free_x") +
-#   xlab("") + ylab("Density")
-
 if (save.fig)
   save.fig.fcn(fig = p.posteriors.VS.BF,
-               file.name = paste0("figures//posteriors_VS_BF_", ver, "_", dpi.set, "dpi.png"),
+               file.name = paste0("figures//posteriors_VS_BF_", model.name, 
+                                  "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
 
 # Look into why BF.Fixed is positive.
-n.mat <- jm.out$jags.input$jags.data$n[,1,]
+n.mat <- info.stan$jags.data$n[,1,]
 bf.mat <- rbind(matrix(data = NA, nrow = 1, ncol = length(all.start.year)),
-                       jm.out$jags.input$jags.original.data$bf[,1,],
+                       info.stan$jags.data$bf[,1,],
                 matrix(data = NA, nrow = 1, ncol = length(all.start.year)))
                 
-day.mat <- jm.out$jags.input$jags.data$day[,1,]
+day.mat <- info.stan$jags.data$day[,1,]
 
 # Get rid of day 1 and 100 when n = 0
 n.and.bf <- data.frame(n = n.mat[day.mat > 1 & day.mat < 100],
@@ -1044,15 +1030,14 @@ n.and.bf %>%
   filter(bf >= 3 ) -> n.and.bf.high
 
 # Observer fixed effects:
-posteriors.Obs <- plot.trace.dens(jm.out$jm,
-                                  var.name = "^alpha")
-
-p.posteriors.Obs <- posteriors.Obs$p.dens + 
+post.Obs <- fit.stan$draws("alpha")
+p.posteriors.Obs <- mcmc_dens(post.Obs) +
+  xlab("Observer effect") + ylab("Density") +
   theme_bw()
 
 if (save.fig)
   save.fig.fcn(fig = p.posteriors.Obs,
-               file.name = paste0("figures//Observer_dens_", ver, ".png"),
+               file.name = paste0("figures//Observer_dens_", model.name, ".png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
@@ -1071,14 +1056,19 @@ The marginal posterior distribution of the overdispersion parameter ($\theta$) i
 #| message: false 
 #| cache: false 
 #| warning: false
-#Posteriors on P, S1, and S2
-posteriors.P <- plot.trace.dens(jm.out$jm, 
-                                var.name = "^P\\[")
 
-posteriors.P$df %>%
-  mutate(start.year = all.start.year[numeric.index],
-         start.year.f = as.factor(start.year)) %>% 
-  rename(P = sample)-> P.df
+#Posteriors on P, S1, S2, and theta
+post.P <- fit.stan$draws("P")
+
+n.samples <- dim(post.P)[1] * dim(post.P)[2]
+
+as_draws_matrix(post.P) %>%
+  as.data.frame() %>%
+  pivot_longer(everything(),
+               names_to = "Parameter", 
+               values_to = "P") %>%
+  mutate(start.year = rep(all.start.year, n.samples),
+         start.year.f = as.factor(start.year)) -> P.df
 
 p.posteriors.P <- ggplot(P.df, aes(x = P, y = start.year.f)) +
   geom_density_ridges() +
@@ -1088,75 +1078,72 @@ p.posteriors.P <- ggplot(P.df, aes(x = P, y = start.year.f)) +
 
 if (save.fig)
   save.fig.fcn(fig = p.posteriors.P,
-               file.name = paste0("figures//posterior_P_", ver, "_", dpi.set, "dpi.png"),
+               file.name = paste0("figures//posterior_P_", model.name, 
+                                  "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
 
-# Need to include \\[ to remove S1.alpha and S1.beta
-if (length(grep("M1|M3", ver)) > 0){
-  posteriors.S1 <- plot.trace.dens(jm.out$jm,
-                                   var.name = "S1\\[")
-  posteriors.S1$df %>%
-  mutate(start.year = all.start.year[numeric.index],
-         start.year.f = as.factor(start.year)) %>% 
-  rename(S1 = sample)-> S1.df
+post.S1 <- fit.stan$draws("S1")
+as_draws_matrix(post.S1) %>%
+  as.data.frame() %>%
+  pivot_longer(everything(),
+               names_to = "Parameter", 
+               values_to = "S1") %>%
+  mutate(start.year = rep(all.start.year, n.samples),
+         start.year.f = as.factor(start.year)) -> S1.df
 
-  p.posteriors.S1 <- ggplot(S1.df, aes(x = S1, y = start.year.f)) +
-    geom_density_ridges() +
-    xlim(c(1, 10)) +
-    xlab(expression(S[1])) +
-    ylab("Start year") +
+p.posteriors.S1 <- ggplot(S1.df, aes(x = S1, y = start.year.f)) +
+  geom_density_ridges() +
+  xlab(expression(S[1])) +
+  ylab("Start year") +
   theme_bw()
-  
-} else {
-  posteriors.S1 <- plot.trace.dens(jm.out$jm,
-                                   var.name = "^S1\\b(?!\\.\\w*)")
-  p.posteriors.S1 <- posteriors.S1$p.dens
-}
 
 if (save.fig)
   save.fig.fcn(fig = p.posteriors.S1,
-               file.name = paste0("figures//posteriors_S1_", ver, "_", dpi.set, "dpi.png"),
+               file.name = paste0("figures//posteriors_S1_", model.name,
+                                  "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
 
-if (length(grep("M2|M3", ver)) > 0){
-  posteriors.S2 <- plot.trace.dens(jm.out$jm, var.name = "S2\\b(?!\\.\\w*)")
-  p.posteriors.S2 <- posteriors.S2$p.dens
-} else {
-  posteriors.S2 <- plot.trace.dens(jm.out$jm, var.name = "S2\\[")
-  posteriors.S2$df %>%
-    mutate(start.year = all.start.year[numeric.index],
-           start.year.f = as.factor(start.year)) %>% 
-    rename(S2 = sample)-> S2.df
-  
-  p.posteriors.S2 <- ggplot(S2.df, aes(x = S2, y = start.year.f)) +
-    geom_density_ridges() +
-    xlim(c(1, 10)) +
-    xlab(expression(S[2])) +
-    ylab("Start year") +
+post.S2 <- fit.stan$draws("S2")
+as_draws_matrix(post.S2) %>%
+  as.data.frame() %>%
+  pivot_longer(everything(),
+               names_to = "Parameter", 
+               values_to = "S2") %>%
+  mutate(start.year = rep(all.start.year, n.samples),
+         start.year.f = as.factor(start.year)) -> S2.df
+
+p.posteriors.S2 <- ggplot(S2.df, aes(x = S2, y = start.year.f)) +
+  geom_density_ridges() +
+  xlim(c(1, 10)) +
+  xlab(expression(S[2])) + 
+  ylab("Start year") +
   theme_bw()
-  
-} 
 
 if (save.fig)
   save.fig.fcn(fig = p.posteriors.S2,
-               file.name = paste0("figures//posteriors_S2_", ver, "_", dpi.set, "dpi.png"),
+               file.name = paste0("figures//posteriors_S2_", model.name,
+                                  "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
 
-posterior.r <- plot.trace.dens(jm.out$jm,
-                               var.name = "^r")
+post.phi <- fit.stan$draws("phi")
+as_draws_matrix(post.phi) %>%
+  as.data.frame() -> phi.df
 
-posterior.r$p.dens +
-  labs(x = expression(theta)) -> p.posterior.r
+p.posterior.theta <- mcmc_dens(post.phi) +
+  xlab(expression(theta)) +
+  ylab("Density") +
+  theme_bw()
 
 if (save.fig)
-  save.fig.fcn(fig = p.posterior.r,
-               file.name = paste0("figures//posterior_r_", ver, "_", dpi.set, "dpi.png"),
+  save.fig.fcn(fig = p.posterior.theta,
+               file.name = paste0("figures//posterior_theta_", model.name,
+                                  "_", dpi.set, "dpi.png"),
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
@@ -1312,7 +1299,7 @@ Nhats.all.wide %>%
   ft.Nhats.all.wide
 ```
 
-Estimated annual abundance and associated 95% uncertainty intervals (confidence intervals for MLE; credible intervals for Bayesian medians) using the Laake et al. method, the Durban et al. method, and the new approach (Model , `r ver`) of the Eastern North Pacific gray whales migrating along the central California coast. LCL and UCL refer to 2.5% and 97.5% limits.
+Estimated annual abundance and associated 95% uncertainty intervals (confidence intervals for MLE; credible intervals for Bayesian medians) using the Laake et al. method, the Durban et al. method, and the new approach (Model , `r model.name`) of the Eastern North Pacific gray whales migrating along the central California coast. LCL and UCL refer to 2.5% and 97.5% limits.
 :::
 
 \newpage
@@ -1324,11 +1311,11 @@ Estimated annual abundance and associated 95% uncertainty intervals (confidence 
 #| dev.args: list(bg = "transparent")
 #| fig-width: 7
 knitr::include_graphics(paste0("figures//Nhats_", 
-                               ver, "_min", min.dur, "_", dpi.set, "dpi.png"))
+                               model.name, "_min", min.dur, "_", dpi.set, "dpi.png"))
 
 ```
 
-Estimated annual abundance and associated 95% uncertainty intervals (confidence intervals for MLE; credible intervals for Bayesian medians) using the Laake et al. method (red), the Durban et al. method (green), and the new approach (Model `r ver`, blue) of the Eastern North Pacific gray whales migrating along the central California coast.
+Estimated annual abundance and associated 95% uncertainty intervals (confidence intervals for MLE; credible intervals for Bayesian medians) using the Laake et al. method (red), the Durban et al. method (green), and the new approach (Model `r model.name`, blue) of the Eastern North Pacific gray whales migrating along the central California coast.
 :::
 
 \newpage
@@ -1340,7 +1327,7 @@ Estimated annual abundance and associated 95% uncertainty intervals (confidence 
 #| message: false
 #| dev.args: list(bg = "transparent")
 #| fig-width: 7
-knitr::include_graphics(paste0("figures//gam_fit_", ver, "_", dpi.set, "dpi.png"))
+knitr::include_graphics(paste0("figures//gam_fit_", model.name, "_", dpi.set, "dpi.png"))
 ```
 
 \newpage
@@ -1351,7 +1338,7 @@ knitr::include_graphics(paste0("figures//gam_fit_", ver, "_", dpi.set, "dpi.png"
 #| message: false
 #| dev.args: list(bg = "transparent")
 #| fig-width: 7
-knitr::include_graphics(paste0("figures//posteriors_VS_BF_", ver, "_", dpi.set, "dpi.png"))
+knitr::include_graphics(paste0("figures//posteriors_VS_BF_", model.name, "_", dpi.set, "dpi.png"))
 
 ```
 
@@ -1367,7 +1354,7 @@ Marginal posterior distributions of the fixed-effects coefficients for the visib
 #| message: false
 #| dev.args: list(bg = "transparent")
 #| fig-width: 7
-knitr::include_graphics(paste0("figures//posterior_P_", ver, "_", dpi.set, "dpi.png"))
+knitr::include_graphics(paste0("figures//posterior_P_", model.name, "_", dpi.set, "dpi.png"))
 
 ```
 
@@ -1519,7 +1506,7 @@ Definitions of hyperdistributions and their parameters. Normal distributions are
 #| message: false
 #| fig-width: 7
 
-knitr::include_graphics(paste0("figures//Observer_dens_", ver, ".png"))
+knitr::include_graphics(paste0("figures//Observer_dens_", model.name, ".png"))
 
 ```
 
@@ -1536,7 +1523,7 @@ Marginal posterior density distributions of observer fixed effects. The 10 obser
 #| message: false
 #| fig-width: 7
 #| 
-knitr::include_graphics(paste0("figures//posteriors_S1_", ver, "_", dpi.set, "dpi.png"))
+knitr::include_graphics(paste0("figures//posteriors_S1_", model.name, "_", dpi.set, "dpi.png"))
 ```
 
 The marginal posterior distributions of the season-specific $S_1$ parameters of the Richards equation. $S_1$ defines the width of the right side of the curve.
@@ -1552,7 +1539,7 @@ The marginal posterior distributions of the season-specific $S_1$ parameters of 
 #| message: false
 #| fig-width: 7
 
-knitr::include_graphics(paste0("figures//posteriors_S2_", ver, "_", dpi.set, "dpi.png"))
+knitr::include_graphics(paste0("figures//posteriors_S2_", model.name, "_", dpi.set, "dpi.png"))
 ```
 
 Marginal posterior distributions of season-specific $S_2$ parameters $S_2$ defines the width of the left side of the curve.
@@ -1568,7 +1555,7 @@ Marginal posterior distributions of season-specific $S_2$ parameters $S_2$ defin
 #| message: false
 #| fig-width: 7
 
-knitr::include_graphics(paste0("figures//posterior_r_", ver, "_", dpi.set, "dpi.png"))
+knitr::include_graphics(paste0("figures//posterior_theta_", model.name, "_", dpi.set, "dpi.png"))
 ```
 
 The marginal posterior distribution of the $\theta$ parameter of the Negative Binomial likelihood. The $\theta$ parameter of a Negative Binomial distribution defines overdispersion (i.e., larger variance than expected), where small $\theta$ values indicate greater overdispersion.
