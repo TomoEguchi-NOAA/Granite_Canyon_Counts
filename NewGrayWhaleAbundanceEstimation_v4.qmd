@@ -63,7 +63,7 @@ YEAR <- 2026
 min.dur <- 60#
 dpi.set <- 600
 
-# It was run in the GrayWhaleAbundance project. 
+# WinBUGS was run in the GrayWhaleAbundance project. 
 WinBUGS.Run.Date <- "2026-05-06"  
 
 save.fig <- T #F #
@@ -382,7 +382,7 @@ fit.stan$summary("Corrected_Est",
   mutate(Season = paste0(all.start.year, "/",
                          all.start.year+1)) %>%
   select(Season, start.year, median, q2.5, q97.5, Method) %>%
-  rename(Nhat = median,
+  rename(Median = median,
          LCL = q2.5,
          UCL = q97.5) -> Nhat.
 
@@ -466,11 +466,13 @@ Reported.estimates <- read.csv(file = paste0("Data//Nhats_", YEAR, ".csv")) %>%
 
 ### Model Selection
 
-The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized `r R_hat` values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged.
+The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized $\hat{R}$ values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged.
 
 LOOIC indicated that M1a2 models (with and without zero-inflation) were the top two models, where the difference in LOOIC values was approximately 29. These two models were selected for sensitivity analysis to further refine selected parameters in the model.
 
-Posterior predictive simulations indicated that the Negative Binomial likelihood predicted with year-specific $S_1$ and $S_2$ was best (TABLE). Its LOOIC value was lowest as well. Pareto-k diagnostics indicated reliable Pareto Smoothed Importance Sampling - Leave One Out (PSIS-LOO) approximation for all but one of the `r nrow()` observations. The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r model.name` should be reliable.
+Posterior predictive simulations indicated that the Negative Binomial likelihood predicted with year-specific $S_1$ and $S_2$ was best (@tbl-model-comparison). Its LOOIC value was lowest as well. Pareto-k diagnostics indicated reliable Pareto Smoothed Importance Sampling - Leave One Out (PSIS-LOO) approximation for all observations. 
+
+(Check this again. I think there is no issue.) The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r model.name` should be reliable.
 
 ### Sensitivity Analysis
 
@@ -480,7 +482,7 @@ When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of
 
 During the PPC analysis on the M1a2-gamma model, excess zeros were found. In order to separate the structural zeros from observation stochasticity, zero-inflated models were developed and fitted to the data.
 
-```{r Winbugs-results, error=FALSE}
+```{r Winbugs-results}
 #| echo: false
 #| message: false
 #| warning: false
@@ -554,20 +556,17 @@ for (k1 in 1:length(Bugs.start.year)){
 
 # We don't have raw data for 2006/2007 and 2007/2008 seasons
 # Now we do. 2025-09-22
-seasons <- c("2006/2007", "2007/2008",
-             jm.out$jags.input$jags.input.new$seasons)
-
 all.season <- paste0(all.start.year, "/", all.start.year+1)
 Durban.abundance.df <- data.frame(Season = WinBugs.out$BUGS.input$seasons,
-                                  Nhat = apply(Corrected.Est,
+                                  Mean = apply(Corrected.Est,
                                                FUN = mean,
                                                MARGIN = 2),
                                   # CV = apply(Corrected.Est,
                                   #            FUN = function(x) 100*sqrt(var(x))/mean(x),
                                   #            MARGIN = 2),
-                                  # median = apply(Corrected.Est, 
-                                  #                FUN = median, 
-                                  #                MARGIN = 2),
+                                  Median = apply(Corrected.Est, 
+                                                 FUN = median, 
+                                                 MARGIN = 2),
                                   LCL = apply(Corrected.Est, 
                                               MARGIN = 2, 
                                               FUN = quantile,
@@ -620,7 +619,7 @@ N.hats.day.Durban <- data.frame(Season = rep(WinBugs.out$BUGS.input$seasons,
 
 ### Comparison to Previous Approaches
 
-For Durban et al's method, we found that the minimum bulk and tail ESS were too low (min(bulk ESS) = `r signif(min(ESS.bulk.BUGS$ess_bulk), digits = 2)`, min(tail ESS) = `r signif(min(ESS.tail.BUGS$ess_tail), digits = 2)`) to meet the threshold of 500 required to assume successful convergence of Markov chains. The rank-normalized `r R_hat` statistics also indicated that convergence was not reached in `r length(BUGS.Rhat.big)` of `r dim(WinBugs.out$BUGS.out$sims.array)[3]` monitored parameters (i.e., rank-normalized `r R_hat` \> 1.01). Consequently, the inference from this model is questionable.
+For Durban et al's method, we found that the minimum bulk and tail ESS were too low (min(bulk ESS) = `r signif(min(ESS.bulk.BUGS$ess_bulk), digits = 2)`, min(tail ESS) = `r signif(min(ESS.tail.BUGS$ess_tail), digits = 2)`) to meet the threshold of 500 required to assume successful convergence of Markov chains. The rank-normalized $\hat{R}$ statistics also indicated that convergence was not reached in `r length(BUGS.Rhat.big)` of `r dim(WinBugs.out$BUGS.out$sims.array)[3]` monitored parameters (i.e., rank-normalized $\hat{R}$ \> 1.01). Consequently, the inference from this model is questionable.
 
 ```{r all-results}
 #| echo: false
@@ -704,7 +703,9 @@ tmp.1 %>%
   rename(Method = Method1) %>% #-> tmp.2
   rbind(Laake.abundance.new %>% 
           filter(start.year > 2006)) %>%
-  rbind(Nhat.) %>%
+  rbind(Nhat. %>%
+          select(Season, Median, LCL, UCL, start.year, Method) %>%
+          rename(Nhat = Median)) %>%
   mutate(Method2 = factor(Method, 
                           levels = c("Laake", 
                                      "Durban", 
@@ -750,34 +751,36 @@ if (save.fig)
                dpi = dpi.set)
 
 Nhat. %>% 
-  select(Season, start.year, Nhat, LCL, UCL) %>%
-  rename(Nhat.Eguchi = Nhat,
+  select(Season, start.year, Median, LCL, UCL) %>%
+  rename(Nhat.Eguchi = Median,
          LCL.Eguchi = LCL,
          UCL.Eguchi = UCL) %>%
-  cbind(Laake.abundance.new %>%
-          select(Nhat, LCL, UCL) %>%
-          rename(Nhat.Laake = Nhat,
+  right_join(Laake.abundance.new %>%
+               select(Season, Nhat, LCL, UCL) %>%
+               rename(Nhat.Laake = Nhat,
                  LCL.Laake = LCL,
-                 UCL.Laake = UCL)) %>%
-  cbind(Durban.abundance.df %>%
-          select(Nhat, LCL, UCL) %>%
-          rename(Nhat.Durban = Nhat,
-                 LCL.Durban = LCL,
-                 UCL.Durban = UCL)) %>%
+                 UCL.Laake = UCL),
+             by = "Season") %>%
+  left_join(Durban.abundance.df %>%
+              select(Season, Median, LCL, UCL) %>%
+              rename(Nhat.Durban = Median,
+                     LCL.Durban = LCL,
+                     UCL.Durban = UCL),
+            by = "Season") %>%
   mutate(d.Laake.Eguchi = Nhat.Laake - Nhat.Eguchi,
          d.Durban.Eguchi = Nhat.Durban - Nhat.Eguchi) -> Nhats.all.wide
 
 
 # Compare how daily sums among years
 # Check why I used watch.prop here. I have been using watch.length throughout the analysis
-obsd.periods.primary <- jm.out$jags.input$jags.data$periods[,1]
-watch.prop.primary <- jm.out$jags.input$jags.data$watch.prop[,1,]
+obsd.periods.primary <- info.stan$jags.data$periods[,1]
+watch.prop.primary <- info.stan$jags.data$watch.prop[,1,]
 obsd.effort.primary <- rbind(rep(0, times = dim(watch.prop.primary)[2]), 
                              watch.prop.primary, 
                              rep(0, times = dim(watch.prop.primary)[2]))
 
-obsd.n.primary <- jm.out$jags.input$jags.data$n[,1,]
-obsd.day.primary <- jm.out$jags.input$jags.data$day[,1,]
+obsd.n.primary <- info.stan$jags.data$n[,1,]
+obsd.day.primary <- info.stan$jags.data$day[,1,]
 obsd.n.prop <- obsd.n.primary[,] * obsd.effort.primary
 
 obsd.n.df <- data.frame(Season = rep(all.season, each = dim(obsd.n.prop)[1]),
@@ -1041,6 +1044,13 @@ if (save.fig)
                replace = T,
                height = 5, width = 7,
                dpi = dpi.set)
+
+# posterior theta (NB overdispersion parameter) stats
+
+post.theta <- fit.stan$summary("phi[1]", default_summary_measures(), 
+                               extra_quantiles = ~quantile2(., 
+                                                            probs = c(0.025, 0.975)))
+
 ```
 
 ### Finding from the New Model
@@ -1049,7 +1059,7 @@ Marginal posterior distributions of the Richards equation parameters provided va
 
 The fixed effect of visibility was negative, whereas the fixed effect of the Beaufort sea state was positive (@fig-fixed-posteriors). Higher visibility code (less desirable conditions) corresponded with lower detection probabilities but suggested that higher Beaufort sea states corresponded with greater detection probabilities. The observer random effects indicated significant differences among individuals, consistent with the findings of Durban et al. (Appendix @suppfig-observer)).
 
-The marginal posterior distribution of the overdispersion parameter ($\theta$) indicated that the mean was `r signif(jm.out$jm$mean$r, 3)` (95%CI = \[`r signif(jm.out$jm$q2.5$r, 3)` - `r signif(jm.out$jm$q97.5$r, 3)`\], Appendix @suppfig-r-posterior)), indicating that the variance was greater than the mean.
+The marginal posterior distribution of the overdispersion parameter ($\theta$) indicated that the mean was `r signif(post.theta$mean, 3)` (95%CI = \[`r signif(post.theta$q2.5, 3)` - `r signif(post.theta$q97.5, 3)`\], Appendix @suppfig-r-posterior)), indicating that the variance was greater than the mean.
 
 ```{r posterior-Richards-plots}
 #| echo: false
@@ -1162,7 +1172,7 @@ The estimated parameters of the detection probability function provided insights
 
 ## Methodological and Statistical Advantages {.unnumbered}
 
-The new approach offers several significant statistical and computational advantages over the method of Durban et al. First, it eliminates the use of the “cut” function, which has been identified as statistically inappropriate (Plummer 2015). Second, the model is coded in JAGS, a more contemporary and widely used Bayesian modeling language. This allows the new model to run significantly faster: analyzing the entire 32-year dataset took approximately `r signif(jm.out$Run_Time, 2)` hours with longer chains (`r format(jm.out$MCMC.params$n.samples, scientific=F, big.mark = ",")` samples), compared to 22.4 hours for an 11-year analysis with shorter chains (100,000 samples) using WinBUGS. Third, the new framework allows for formal model selection and goodness-of-fit assessments using modern criteria, such as LOOIC and the Pareto-k statistic, which were not part of the original Durban et al. analysis. The metrics measuring MCMC convergence indicated that Durban et al.’s approach did not converge well, whereas the new method did. Using the new method, no data points were flagged as a lack-of-fit based on the Pareto-k statistics, indicating that all data points fit the model well. Thus, combining the Richards equation and the hierarchical state-space modeling framework proved appropriate for analyzing the entire dataset. Because the state-space model relies on a deterministic biological process, i.e., the Richards equation, to generate an expected daily abundance $\bar{N}_d$, it bridges temporal gaps in observation effort, whereas the previous spline/normal approach forces it to use the normal distribution symmetrical around the 45th day of the season.
+The new approach offers several significant statistical and computational advantages over the method of Durban et al. First, it eliminates the use of the “cut” function, which has been identified as statistically inappropriate (Plummer 2015). Second, the model is coded in Stan, a more contemporary and widely used Bayesian modeling language. This allows the new model to run significantly faster: analyzing the entire `r length(all.start.year)`-year dataset took approximately `r signif(fit.stan$runset$time()$total, 2)` seconds, compared to 22.4 hours for an 11-year analysis using WinBUGS. Third, the new framework allows for formal model selection and goodness-of-fit assessments using modern criteria, such as LOOIC and the Pareto-k statistic, which were not part of the original Durban et al. analysis. The metrics measuring MCMC convergence indicated that Durban et al.’s approach did not converge well, whereas the new method did. Using the new method, no data points were flagged as a lack-of-fit based on the Pareto-k statistics, indicating that all data points fit the model well. Thus, combining the Richards equation and the hierarchical state-space modeling framework proved appropriate for analyzing the entire dataset. Because the state-space model relies on a deterministic biological process, i.e., the Richards equation, to generate an expected daily abundance $\bar{N}_d$, it bridges temporal gaps in observation effort, whereas the previous spline/normal approach forces it to use the normal distribution symmetrical around the 45th day of the season.
 
 ## Practical Logistics and Future Directions {.unnumbered}
 
@@ -1232,21 +1242,21 @@ models.comp %>%
                    digits = 2) %>%
   compose(part = "header", j = 1,
           value = as_paragraph("Model")) %>%
+  # compose(part = "header", j = 2,
+  #         value = as_paragraph("# parameters")) %>%
   compose(part = "header", j = 2,
-          value = as_paragraph("# parameters")) %>%
-  compose(part = "header", j = 3,
           value = as_paragraph(as_equation("\\text{\\#} \\hat{R} > 1.01",
                                            props = officer::fp_text(font.size = 9,
                                                                     font.family = "Calibri")))) %>%
-  compose(part = "header", j = 4,
+  compose(part = "header", j = 3,
           value = as_paragraph(as_equation("\\text{\\# Pareto-k} > 0.7",
                                            props = officer::fp_text(font.size = 9,
                                                                     font.family = "Calibri")))) %>%
-  compose(part = "header", j = 5,
+  compose(part = "header", j = 4,
           value = as_paragraph("Min bulk ESS")) %>%  
-  compose(part = "header", j = 6,
+  compose(part = "header", j = 5,
           value = as_paragraph("Min tail ESS")) %>%  
-  compose(part = "header", j = 7,
+  compose(part = "header", j = 6,
           value = as_paragraph(as_equation("\\Delta LOOIC",
                                            props = officer::fp_text(font.size = 9,
                                                                     font.family = "Calibri")))) %>%
@@ -1299,7 +1309,7 @@ Nhats.all.wide %>%
   ft.Nhats.all.wide
 ```
 
-Estimated annual abundance and associated 95% uncertainty intervals (confidence intervals for MLE; credible intervals for Bayesian medians) using the Laake et al. method, the Durban et al. method, and the new approach (Model , `r model.name`) of the Eastern North Pacific gray whales migrating along the central California coast. LCL and UCL refer to 2.5% and 97.5% limits.
+Estimated annual abundance and associated 95% uncertainty intervals (confidence intervals for MLE; credible intervals for Bayesian medians) using the Laake et al. method, the Durban et al. method, and the new approach (Model , `r model.name`) of the Eastern North Pacific gray whales migrating along the central California coast. LCL and UCL refer to 2.5% and 97.5% limits. Point estimates ($\hat{N}$) are the maximum likelihood estimate for the Laake method and the medians for the Durban and Eguchi methods.
 :::
 
 \newpage
