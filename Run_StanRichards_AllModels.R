@@ -145,6 +145,7 @@ for (S1 in 1:length(S1.vec)){
       sd <- stan.data$stan.data
       #mod <- cmdstan_model(file)
       if (!file.exists(paste0("RData//", out.file, ".rds"))){
+        tic <- Sys.time()
         fit_stan <- mod$sample(
           data            = sd,
           init            = stan_init_fn,
@@ -156,13 +157,16 @@ for (S1 in 1:length(S1.vec)){
           adapt_delta     = 0.90  
         )
         
+        toc <- Sys.time() - tic
+        
         fit_stan$save_object(file = paste0("RData//", out.file, ".rds"))
         saveRDS(list(model.file = file,
                      stan.data = stan.data$stan.data,
                      jags.data = stan.data$jags.data,
                      init_fn = stan_init_fn(),
                      System = Sys.getenv(),
-                     Run.date = Sys.Date()),
+                     Run.date = Sys.Date(),
+                     Run.time = toc),
                 file = paste0("RData//", out.file, "_info.rds"))
         
       } 
