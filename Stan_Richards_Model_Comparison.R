@@ -16,24 +16,45 @@ library(bayesplot)
 source("Granite_Canyon_Counts_fcns.R")
 source("ppc_richards_hssm.R")
 
-min.dur <- 60 #10 #85 #
-Run.date <- Sys.Date()
+#min.dur <- 60 #10 #85 #
+#Run.date <- Sys.Date()
+
+# The following was needed to avoid filling up the hard drive of the laptop:
+RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 
 # These are the ending year of each season - for example, 2022 in the following vector indicates
 # for the 2021/2022 season. These data were extracted using Extract_Data_All_v2.Rmd
 # Data prior to the 2009/2010 season are in Laake's ERAnalayis package. 
-years <- c(2008, 2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026)
-data.dir <- "RData//V2.1_May2026"
-max.day <- 100
+#years <- c(2008, 2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026)
+#data.dir <- "RData//V2.1_May2026"
+#max.day <- 100
+# 
+# 
+# stan.input <- make.stan.input(min.dur = min.dur, 
+#                               years = years, 
+#                               data.dir = "RData//V2.1_May2026",
+#                               laake.data.path = "Data//",
+#                               max.day = max.day, 
+#                               N.obs = 10, 
+#                               laake.cache.dir = "RData//",
+#                               raw = FALSE, 
+#                               raw.dir = "Data//", 
+#                               max.dur = 95,
+#                               double.obs.years = c(2010, 2011),
+#                               S1_by_season = S1_by_season,
+#                               S2_by_season = S2_by_season,
+#                               zi_mode = zi_mode,
+#                               estimate_gamma = estimate_gamma)
 
-jags.input <- NoBUGS_Jags_input(min.dur = min.dur, 
-                                years = years, 
-                                data.dir = data.dir, 
-                                max.day = max.day, 
-                                obs.n.min = 10, N.obs = 10)
-
-jags.data <- jags.input$jags.data
-start.years <- jags.data$start.years
+# Jags is not used any longer
+# jags.input <- NoBUGS_Jags_input(min.dur = min.dur, 
+#                                 years = years, 
+#                                 data.dir = data.dir, 
+#                                 max.day = max.day, 
+#                                 obs.n.min = 10, N.obs = 10)
+# 
+# jags.data <- jags.input$jags.data
+#start.years <- stan.input$start.years
 
 #stan.data <- create.stan.data(jags.data = jags.data)
 
@@ -60,8 +81,8 @@ models <- c("M1a1_0gamma_mod5_ZI0", "M2a1_0gamma_mod5_ZI0",
 #            "M1a2_1gamma_mod5_ZI1", "M1a2_1gamma_mod5_ZI2")
 
 # Parameters to monitor for Poisson models:
-params.a1.stan <- c("S1", "S2", "P", 
-                    "sigma_proc_P", "Corrected_Est", 
+params.a1.stan <- c("S1", "S2", "P",
+                    "sigma_proc_P", "Corrected_Est",
                     "Max", "log_N_latent",
                     "peak_day_decade", "beta1_P")
 
@@ -72,12 +93,12 @@ diag.summary <- LOO.out <- stan.global.summary <- ppc.res <- list()
 #zi_mode <- 1
 k <- 3
 
-if (!file.exists("RData//Stan_Richards_Results.rds")){
+if (!file.exists(paste0(RData.dir, "Stan_Richards_Results.rds"))){
   for (k in 1:length(models)) {
     out.file <- paste0("Richards_HSSM_", models[k], "_stan")
     
     #mod <- cmdstan_model(file)
-    fit_stan <- readRDS(paste0("RData//", out.file, ".rds"))
+    fit_stan <- readRDS(paste0(RData.dir, out.file, ".rds"))
     
     if (length(grep("a1", models[k])) > 0) params <- params.a1.stan
     if (length(grep("a2", models[k])) > 0) params <- params.a2.stan
@@ -89,7 +110,7 @@ if (!file.exists("RData//Stan_Richards_Results.rds")){
     # The default zi_mode = 1. So, mod4 runs have to set zi_mode = 0
     #if (length(grep("ZI0", models[k])) == 0) zi_mode = 0
     
-    stan.info <- readRDS(paste0("RData//", out.file, "_info.rds"))
+    stan.info <- readRDS(paste0(RData.dir, out.file, "_info.rds"))
     stan.data <- stan.info$stan.data
     #stan.data$zi_mode <- zi_mode
     
@@ -143,10 +164,10 @@ if (!file.exists("RData//Stan_Richards_Results.rds")){
                      diag = diag.summary,
                      summary = stan.global.summary)
   
-  saveRDS(models.out, file = "RData//Stan_Richards_Results.rds")
+  saveRDS(models.out, file = paste0(RData.dir, "Stan_Richards_Results.rds"))
   
 } else {
-  models.out <- readRDS(file = "RData//Stan_Richards_Results.rds")
+  models.out <- readRDS(file = paste0(RData.dir, "Stan_Richards_Results.rds"))
 }
 
 diag.summary <- models.out$diag
@@ -177,25 +198,37 @@ diag.n_divergent.df <- do.call(rbind,
 # diag.ebfmi.df$Model <- as.vector(models)
 ##################################################################################
 
-# --- Model comparison ---
+# --- Model comparison without ZI1, which includes zero-inflation ---
+models.ZI0 <- models[grep("ZI0", models)]
+models.ZI0.df <- data.frame(Model = models.ZI0)
+
 LOOIC.df <- do.call(rbind, lapply(LOO.out, FUN = function(x) x$estimates["looic",])) %>%
   as.data.frame()
 LOOIC.df$Model <- as.vector(models) 
-LOOIC.df %>%  select(Model, Estimate, SE) %>%
+
+LOOIC.df %>%  
+  select(Model, Estimate, SE) %>%
   mutate(dLOOIC = Estimate- min(Estimate),
          rownames_to_column(.,var = "ID")) %>% #-> tmp
   arrange(by = dLOOIC) -> LOOIC.df
 
-if (!file.exists("RData//LOOIC.rds"))
-  saveRDS(LOOIC.df, file = "RData//LOOIC.rds")
+LOOIC.df %>%
+  right_join(models.ZI0.df, by = "Model") %>%
+  arrange(by = dLOOIC) -> LOOIC.ZI0.df
 
-Top.4 <- LOOIC.df[1:4, "ID"] %>% 
+
+if (!file.exists(paste0(RData.dir, "LOOIC.rds")))
+  saveRDS(LOOIC.df, file = paste0(RData.dir, "LOOIC.rds"))
+
+if (!file.exists(paste0(RData.dir, "LOOIC_ZI0.rds")))
+  saveRDS(LOOIC.ZI0.df, file = paste0(RData.dir, "LOOIC_ZI0.rds"))
+
+Top.4 <- LOOIC.ZI0.df[1:4, "ID"] %>% 
   as.numeric()
 
-# Excluding NB models:
 loo::loo_compare(LOO.out[Top.4]) %>%
   data.frame() %>%
-  mutate(Model = LOOIC.df[1:4, "Model"],
+  mutate(Model = LOOIC.ZI0.df[1:4, "Model"],
          dLOOIC = looic - min(looic))-> loo.comp.df
 
 # Convergence statistics for the top 4 models
@@ -221,8 +254,8 @@ top.4.global.summary.df %>%
 loo.comp.df %>%
   left_join(summary.conv, by = "Model") -> conv.stats
 
-if (!file.exists("RData//LOO_compare.rds"))
-  saveRDS(conv.stats, "RData//LOO_compare.rds")
+if (!file.exists(paste0(RData.dir, "LOO_compare.rds")))
+  saveRDS(conv.stats, paste0(RData.dir, "LOO_compare.rds"))
 
 
 best.model <- Top.4[1]    
