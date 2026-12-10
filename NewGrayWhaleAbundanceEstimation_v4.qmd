@@ -80,6 +80,12 @@ save.fig.fcn <- function(fig, file.name, replace = F,
   
 }
 
+# Bring in just one outcome to get the # years:
+info.stan <- readRDS("RData//Richards_HSSM_M1a2_0gamma_mod5_ZI1_stan_info.rds")
+# Bring in the input data for the analysis:
+all.start.year <- info.stan$jags.data$start.years
+
+out.table <- readRDS("RData//LOO_compare.rds")
 
 ```
 
@@ -87,7 +93,7 @@ Author affiliation: National Oceanic and Atmospheric Administration, National Ma
 
 # Abstract {.unnumbered}
 
-For the conservation of the Eastern North Pacific (ENP) gray whale (*Eschrichtius robustus*), monitoring population abundance is vital. This has historically been accomplished through visual surveys conducted at Granite Canyon, CA. Recent financial and logistical constraints have eliminated the dual-observer teams required by the current standard analytical method, necessitating a new approach capable of accurately estimating abundance from single-observer data. Furthermore, the previous method relied on statistical techniques now considered problematic (e.g., the “cut” function in WinBUGS) and struggled with Markov chain Monte Carlo (MCMC) convergence. To address these limitations, a novel hierarchical state-space model was developed in JAGS that replaces the binomial sampling model with a Poisson or negative binomial likelihood. To flexibly capture the often-asymmetrical temporal trend of the migration, a modified Richards equation was implemented. This framework enabled the reincorporation of historical data, allowing the analysis of 32 seasons of survey data dating back to 1967/1968. Eight model variations were compared using modern validation metrics, including leave-one-out information criteria and Pareto-k statistics. The best-fitting model demonstrated excellent MCMC convergence and goodness-of-fit, successfully resolving the convergence issues present in the previous approach. Furthermore, the model provided valuable biological insights by capturing annual shifts in migration phenology. Overall, the new approach yielded abundance estimates and recent decline rates consistent with historical methods, while offering a computationally faster and statistically robust framework. This adaptable model effectively meets current monitoring constraints and is recommended for future ENP gray whale abundance estimations.
+For the conservation of the Eastern North Pacific (ENP) gray whale (*Eschrichtius robustus*), monitoring population abundance is vital. This has historically been accomplished through visual surveys conducted at Granite Canyon, CA. Recent financial and logistical constraints have eliminated the dual-observer teams required by the current standard analytical method, necessitating a new approach that can accurately estimate abundance from single-observer data. Furthermore, the previous method relied on statistical techniques now considered problematic (e.g., the “cut” function in WinBUGS) and struggled with Markov chain Monte Carlo (MCMC) convergence. To address these limitations, a novel hierarchical state-space model was developed in JAGS that replaces the binomial sampling model with a Poisson or negative binomial likelihood. To flexibly capture the often asymmetrical temporal trend of the migration, a modified Richards equation was implemented. This framework enabled the reincorporation of historical data, allowing the analysis of `r length(all.start.year)` seasons of survey data dating back to 1967/1968. Eight model variations were compared using modern validation metrics, including leave-one-out information criteria and Pareto-k statistics. The best-fitting model demonstrated excellent MCMC convergence and goodness-of-fit, successfully resolving the convergence issues present in the previous approach. Furthermore, the model provided valuable biological insights by capturing annual shifts in migration phenology. Overall, the new approach yielded abundance estimates and recent decline rates consistent with historical methods, while offering a computationally faster and statistically robust framework. This adaptable model effectively meets current monitoring constraints and is recommended for future ENP gray whale abundance estimations.
 
 # Keywords {.unnumbered}
 
@@ -95,19 +101,19 @@ ABUNDANCE ESTIMATE, INDEX OF ABUNDANCE, SURVEY - SHORE-BASED, TRENDS, MODELLING
 
 # Introduction {.unnumbered}
 
-The Eastern North Pacific (ENP) gray whale \[*Eschrichtius robustus*\] population undertakes one of the longest annual migrations of any mammal, traveling between its Arctic feeding grounds and the warm-water lagoons of Baja California, Mexico, where they calve and breed. This population has been the subject of extensive research due to its recovery from historic whaling and its continued vulnerability to environmental changes [@stewart_boom-bust_2023]. Understanding the dynamics of the ENP gray whale population, including its abundance, distribution, and migratory patterns, is crucial for effective conservation and management.
+The eastern North Pacific (ENP) gray whale \[*Eschrichtius robustus*\] population undertakes one of the longest annual migrations of any mammal, traveling between its Arctic feeding grounds and the warm-water lagoons of Baja California, Mexico, where they nurture their calves (Swartz et al. 2023). This population has been the subject of extensive research due to its recovery from historic whaling and its continued vulnerability to environmental changes [@stewart_boom-bust_2023]. Understanding the dynamics of the ENP gray whale population, including its abundance, distribution, and migratory patterns, is crucial for effective conservation and management.
 
-Analytical methods to estimate the abundance of gray whales from visual surveys at Granite Canyon, CA, have evolved over the years. In recent years, Laake et al. (2012) used a distance sampling approach with generalized additive models (GAMs). Subsequently, Durban et al. (2015) developed a new method using a Bayesian N-mixture approach, which was approved by the International Whaling Commission (IWC) and has been used for the analysis since the 2006/2007 season. Their approach used the general trend of ENP gray whale migration, in which the number of sightings increases over time, peaks, and then decreases. They modeled this pattern using a normal function to capture the general trend, while deviations from the normal function were modeled by fitting a spline to the observed counts. Observations were then modeled with binomial distributions, an approach that inherently required double-observer protocols to estimate detection probabilities. A brief description of their model is provided in the Appendix.
+Analytical methods to estimate the abundance of ENP gray whales from visual surveys at Granite Canyon, CA, have evolved over the years. In recent years, Laake et al. (2012) used a distance sampling approach with generalized additive models (GAMs). Subsequently, Durban et al. (2015) developed a new method using a Bayesian N-mixture approach, which was approved by the International Whaling Commission (IWC) and has been used for the analysis since the 2006/2007 season. Their approach used the general trend of ENP gray whale migration, in which the number of sightings increases over time, peaks, and then decreases. They modeled this pattern using a normal function to capture the general trend, while deviations from the normal function were modeled by fitting a spline to the observed counts. Observations were then modeled with binomial distributions, an approach that inherently required double-observer protocols to estimate detection probabilities. A brief description of their model is provided in the Appendix.
 
-However, the Durban et al. method faces significant logistical, biological, and statistical limitations today. Logistically, recent financial constraints have prevented the use of two independent, simultaneous observation teams, making the double-observer requirement unfeasible. Additionally, the previous method implicitly assumed that two observation stations operated simultaneously with identical effort, which was historically not always true. Biologically, the assumption that migrating gray whales follow a symmetric normal distribution centered on the midpoint of the season is restrictive; studies have shown that the migration peak changes over time, the curve is often asymmetric, and peak abundance may persist for several days [@rugh_timing_2001; @eguchi_abundance_2024]. While splines were used to alleviate this, a fitted spline can be overly flexible, susceptible to changes in observation effort, and fail to preserve the fundamental assumption that numbers gradually increase, peak, and decrease. Finally, computation of the Durban et al. method relied on the "*cut*" function within WinBUGS to dissociate estimated parameters—a function that does not converge to a well-defined limiting distribution and is unavailable in modern Bayesian computation packages [@plummer_cuts_2015]. Furthermore, the MCMC convergence of the WinBUGS analysis was not thoroughly evaluated using modern diagnostic tools.
+However, the Durban et al. method faces significant logistical, biological, and statistical limitations today. Logistically, recent financial constraints have prevented the use of two independent, simultaneous observation teams, making the double-observer requirement unfeasible. Additionally, the previous method implicitly assumed that two observation stations operated simultaneously with identical effort, which historically was not always hte case. Biologically, the assumption that migrating gray whales follow a symmetric normal distribution centered on the midpoint of the season is restrictive; studies have shown that the migration peak changes over time, the curve is often asymmetric, and peak abundance may persist for several days [@rugh_timing_2001; @eguchi_abundance_2024]. While splines were used to alleviate this, a fitted spline to observed counts can be overly flexible, susceptible to changes in observation effort, and fail to preserve the fundamental assumption that numbers gradually increase, peak, and decrease. Finally, computation of the Durban et al. method relied on the "*cut*" function within WinBUGS to dissociate estimated parameters—a function that does not converge to a well-defined limiting distribution and is unavailable in modern Bayesian computation packages [@plummer_cuts_2015]. Furthermore, the MCMC convergence of the WinBUGS analysis was not thoroughly evaluated using modern diagnostic tools.
 
-To address these limitations, this report presents improvements to the method developed by Durban et al. by replacing the binomial sampling model with Poisson and Negative Binomial sampling models, enabling a single observer team to accurately estimate abundance. I developed this analysis using JAGS, a more contemporary MCMC sampler than WinBUGS, and employed modern diagnostic tools—such as the rank-normalized $\hat{R}$ statistic and bulk and tail effective sample sizes (ESS)—to comprehensively evaluate convergence. Multiple models were compared using the leave-one-out information criteria (LOOIC). Finally, I reanalyze the historical data from Granite Canyon to compare abundance estimates among the three approaches: Laake et al. (2012), Durban et al. (2015), and the new approach presented here.
+To address these limitations, this report presents improvements to the method developed by Durban et al. by replacing the binomial sampling model with Poisson and Negative Binomial sampling models, enabling a single observer team to accurately estimate abundance. I developed this analysis using Stan, a more contemporary MCMC sampler than WinBUGS, and employed modern diagnostic tools—such as the rank-normalized $\hat{R}$ statistic and bulk and tail effective sample sizes (ESS)—to comprehensively evaluate convergence. Multiple models were compared using the leave-one-out information criteria (LOOIC). Finally, I reanalyze the historical data from Granite Canyon to compare abundance estimates among the three approaches: Laake et al. (2012), Durban et al. (2015), and the new approach presented here.
 
 # Methods {.unnumbered}
 
 ## Data {.unnumbered}
 
-Visual surveys of the ENP gray whale migration at Granite Canyon, CA, have been conducted since the 1967/1968 season. Over this time series, multiple modifications to data collection methods were implemented. Notably, starting in the 2006/2007 season, observers began using a computer program to predict the movements of gray whale groups, increasing the likelihood of repeatedly observing the same groups and more precisely determining group sizes.
+Visual surveys of the ENP gray whale migration at Granite Canyon, CA, have been conducted since the 1967/1968 season. In general, counts were made from shore-based watch stations by observer pairs rotating from a larger pool. Over this time series, multiple modifications to data collection methods were implemented. Notably, starting in the 2006/2007 season, observers began using a computer program to predict the movements of gray whale groups, increasing the likelihood of repeatedly observing the same groups and more precisely determining group sizes (REF). 
 
 Because of these methodological shifts, Durban et al. (2015) treated data prior to the 2006/2007 season as incompatible with their model. Consequently, all subsequent analyses using their framework have been restricted to estimating abundance only from the 2006/2007 season onward [@stewart_abundance_2021; @eguchi_abundance_2025].
 
@@ -191,7 +197,7 @@ $$ \lambda \sim N(1.0875, 0.03625^2) $$ (Perryman et al. 1999).
 
 where 0.03625 is standard deviation.
 
-A total of 16 models (two likelihood functions, four season-dependence variants, and presence/absence of zero-inflation) were developed and compared. Prior and hyper-prior distributions are provided in the supplementary material (@supptbl-hyperparameters).
+A total of 8 models (two likelihood functions and four season-dependence variants) were developed and compared. Prior and hyper-prior distributions are provided in the supplementary material (@supptbl-hyperparameters).
 
 ```{r}
 #| echo: false
@@ -260,41 +266,50 @@ The new models were fitted to the data using Stan () in the R statistical enviro
 
 Model performance was compared using the LOOIC (Leave-One-Out Information Criteria) statistic via the *rstanarm* (Goodrich et al. 2025) and *loo* packages.
 
-Once the best model was selected, a series of sensitivity analyses were conducted. (0) Replacing the fixed shape exponent $\gamma = 1$ with a prior distribution:
+## Posterior Predictive Checks
+To determine how well the best model fit to the observed data, posterior predictive checks were conducted. Using the model and posterior distributions, data were simulated and the following statistics were compared with the observed quantities: the number of zero counts, . 
+
+
+## Sensitivity Analysis
+Once the best model was selected, a series of sensitivity analyses were conducted. 
+
+(1) Treating the fixed shape exponent $\gamma = 1$ as a parameter with a prior distribution:
 
 $$ \gamma \sim N(0, 1^2)T(-0.6, \infty) $$
 
-(1) Alternative prior mean for the shape exponent $\gamma$:
+(2) Alternative prior mean for the shape exponent $\gamma$:
 
-$$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$ The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards.
+$$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$ 
 
-(2) Alternative prior scale for the shape exponent $\gamma$:
+The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards.
+
+(3) Alternative prior scale for the shape exponent $\gamma$:
 
 $$ \gamma \sim N(0, 2^2)T(-0.6, \infty) $$
 
-(3) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
+(4) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
 
 $$ \text{log}N_{max,y} \overset{\text{iid}}{\sim}N(7.6, 5^2), \qquad y = 1, \dots, Y $$
 
-where $Y = 34$ for the 2025/2026 season.
+where Y = `r length(all.start.year)` for the 2025/2026 season.
 
-(4) Alternative mean detection probability:
+(5) Alternative mean detection probability:
 
-$$ \pi_0 \sim N(logit(p_0^*, 0.1622^2)), \qquad p_0^* \in \{0.70, 0.90\}  $$
+$$ \pi_0 \sim N(logit(p_0^*), 0.1622^2), \qquad p_0^* \in \{0.70, 0.90\}  $$
 
 The variance ($0.1622^2$) was obtained from Durban et al. (2015).
 
-(5) No temporal trend in peak timing ($P$):
+(6) No temporal trend in peak timing ($P$):
 
 $$ \beta_{1,P} \equiv 0$$ $$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
 
-(6) Shared non-parametric shape deviation from the Richards equation among seasons:
+(7) Shared non-parametric shape deviation from the Richards equation among seasons:
 
 $$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$ where the first three terms of the right hand side of the equation are the Richards equation.
 
 $$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$ where W was tested for either 20 5-day periods or 10 10-day periods over each 100-day season.
 
-(7) Making the zero-inflation as a function of the mean counts:
+(8) Making the zero-inflation as a function of the mean counts:
 
 $$ \text{logit}(\psi_i) = \alpha_0 + \alpha_1(\text{log}\kappa_i - \bar{\text{log}\kappa}) $$
 
@@ -314,7 +329,6 @@ To ensure reproducibility and streamline future annual abundance estimation at G
 # Model comparison was completed in Stan_Richards_Model_Comparison.R and
 # results saved in a .rds file. To change that, run the script again.
 # 
-out.table <- readRDS("RData//LOO_compare.rds")
 out.table %>% 
   select(Model, n.big.rhat, n.big.Pareto, min.ESS.bulk, min.ESS.tail, dLOOIC) %>% 
   tibble() -> models.comp
@@ -350,6 +364,8 @@ fit.stan <- readRDS(paste0("RData//Richards_HSSM_",
 
 info.stan <- readRDS(paste0("RData//Richards_HSSM_", 
                             ver, "_stan_info.rds"))
+# Bring in the input data for the analysis:
+all.start.year <- info.stan$jags.data$start.years
 
 # bring in the convergence statistics:
 # This is a list of length 4. They are LOOIC, Rhat, ESS.bulk and ESS.tail
@@ -364,8 +380,6 @@ LOOIC.n <- list.convergence$LOOIC[[ver.idx]]
 ESS.bulk <- list.convergence$ESS.bulk[[ver.idx]]
 ESS.tail <- list.convergence$ESS.tail[[ver.idx]]
 
-# Bring in the input data for the analysis:
-all.start.year <- info.stan$jags.data$start.years
 
 # Create a dataframe with all years, including unsampled years.
 all.years <- data.frame(start.year = seq(min(all.start.year), 
@@ -466,7 +480,7 @@ Reported.estimates <- read.csv(file = paste0("Data//Nhats_", YEAR, ".csv")) %>%
 
 ### Model Selection
 
-The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized $\hat{R}$ values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged.
+The 8 models (@tbl-model-definition) were fitted to the sightings data over `r length(all.start.year)` seasons. According to the bulk and tail ESS, and rank-normalized $\hat{R}$ values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged.
 
 LOOIC indicated that M1a2 models (with and without zero-inflation) were the top two models, where the difference in LOOIC values was approximately 29. These two models were selected for sensitivity analysis to further refine selected parameters in the model.
 
@@ -474,9 +488,10 @@ Posterior predictive simulations indicated that the Negative Binomial likelihood
 
 (Check this again. I think there is no issue.) The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r model.name` should be reliable.
 
-### Sensitivity Analysis
+### Posterior Predictive Checks
 
-When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of the model improved, with estimated $\gamma$ to be ... Consequently, this model replaced the original M1a2 model. Subsequent sensitivity analyses on $\gamma$ (Sensitivity 2 and 3) did not change the outcome (PPC results, ELPD, Pareto-k, LOOIC, estimated abundance) substantially. Results of other sensitivity analyses here.
+
+
 
 ### Zero-Inflated models
 
@@ -616,6 +631,101 @@ N.hats.day.Durban <- data.frame(Season = rep(WinBugs.out$BUGS.input$seasons,
                                 Method = "Durban") %>%
   mutate(Nhat = obs.n/prop)
 ```
+
+### Sensitivity Analysis
+
+(1) Treating the fixed shape exponent $\gamma = 1$ as a parameter with a prior distribution:
+
+When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of the model improved, with estimated $\gamma$ to be ... Consequently, this model replaced the original M1a2 model. Subsequent sensitivity analyses on $\gamma$ (Sensitivity 2 and 3) did not change the outcome (PPC results, ELPD, Pareto-k, LOOIC, estimated abundance) substantially. 
+
+(2) Alternative prior mean for the shape exponent $\gamma$:
+
+(3) Alternative prior scale for the shape exponent $\gamma$:
+
+(4) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
+
+
+
+(5) Alternative mean detection probability:
+
+(6) No temporal trend in peak timing ($P$):
+
+(7) Shared non-parametric shape deviation from the Richards equation among seasons:
+
+(8) Making the zero-inflation as a function of the mean counts:
+
+
+```{r posterior-fixed-effects-plots}
+#| echo: false
+#| message: false
+#| warning: false
+
+post.BF.VS <- fit.stan$draws(c("BF_Fixed", "VS_Fixed"))
+custom_labels <- c( "BF_Fixed" = "B",
+                    "VS_Fixed" = "V")
+
+p.posteriors.VS.BF <- mcmc_dens(post.BF.VS,
+                                pars = c("BF_Fixed", "VS_Fixed"),
+                                facet_args = list(labeller = as_labeller(custom_labels))) + 
+  xlab("") + ylab("Density") +
+  theme_bw()
+
+if (save.fig)
+  save.fig.fcn(fig = p.posteriors.VS.BF,
+               file.name = paste0("figures//posteriors_VS_BF_", model.name, 
+                                  "_", dpi.set, "dpi.png"),
+               replace = T,
+               height = 5, width = 7,
+               dpi = dpi.set)
+
+# Look into why BF.Fixed is positive.
+n.mat <- info.stan$jags.data$n[,1,]
+bf.mat <- rbind(matrix(data = NA, nrow = 1, ncol = length(all.start.year)),
+                       info.stan$jags.data$bf[,1,],
+                matrix(data = NA, nrow = 1, ncol = length(all.start.year)))
+                
+day.mat <- info.stan$jags.data$day[,1,]
+
+# Get rid of day 1 and 100 when n = 0
+n.and.bf <- data.frame(n = n.mat[day.mat > 1 & day.mat < 100],
+                       bf = bf.mat[day.mat > 1 & day.mat < 100])
+
+# low Bft
+n.and.bf %>%
+  filter(bf < 3) -> n.and.bf.low
+
+# high Bft
+n.and.bf %>%
+  filter(bf >= 3 ) -> n.and.bf.high
+
+# Observer fixed effects:
+post.Obs <- fit.stan$draws("alpha")
+p.posteriors.Obs <- mcmc_dens(post.Obs) +
+  xlab("Observer effect") + ylab("Density") +
+  theme_bw()
+
+if (save.fig)
+  save.fig.fcn(fig = p.posteriors.Obs,
+               file.name = paste0("figures//Observer_dens_", model.name, ".png"),
+               replace = T,
+               height = 5, width = 7,
+               dpi = dpi.set)
+
+# posterior theta (NB overdispersion parameter) stats
+
+post.theta <- fit.stan$summary("phi[1]", default_summary_measures(), 
+                               extra_quantiles = ~quantile2(., 
+                                                            probs = c(0.025, 0.975)))
+
+```
+
+### Insights from the New Model
+
+Marginal posterior distributions of the Richards equation parameters provided valuable insights into how annual gray whale migration varied among years. The $P$ parameters, which define the timing of the migration peak, shifted over the years (@fig-P-posteriors), a phenomenon reported in previous studies [@rugh_timing_2001; @eguchi_abundance_2024], although the significance and causes for the changes are unknown. The $S_2$ parameter, which defines the increasing part of the migration curve, also varied annually, indicating that the way the number of migrating whales increased within a season fluctuated from year to year (Appendix @suppfig-S2-posteriors). Similarly, $S_1$ parameter, which defines the decreasing part of the migration curve, varied among seasons (Appendix @suppfig-S1-posteriors).
+
+The fixed effect of visibility was negative, whereas the fixed effect of the Beaufort sea state was positive (@fig-fixed-posteriors). Higher visibility code (less desirable conditions) corresponded with lower detection probabilities but suggested that higher Beaufort sea states corresponded with greater detection probabilities. The observer random effects indicated significant differences among individuals, consistent with the findings of Durban et al. (Appendix @suppfig-observer)).
+
+The marginal posterior distribution of the overdispersion parameter ($\theta$) indicated that the mean was `r signif(post.theta$mean, 3)` (95%CI = \[`r signif(post.theta$q2.5, 3)` - `r signif(post.theta$q97.5, 3)`\], Appendix @suppfig-r-posterior)), indicating that the variance was greater than the mean.
 
 ### Comparison to Previous Approaches
 
@@ -989,77 +1099,6 @@ GAMs fitted to the estimated abundance between the 2006/2007 and 2025/2026 seaso
 
 For general linear models ($\text{log}(\hat{N}) = \text{time} + \epsilon$, $\epsilon \sim N(0, \sigma^2)$) fitted to the point estimates from the 2014/2015 season to the 2025/2026 season revealed a statistically indistinguishable annual rate of decline among the three approaches (Laake: `r signif(lm.Laake$coefficients[2],1)` $\pm$ `r signif(coef(summary(lm.Laake))["time", "Std. Error"], 2)` (SE). Durban: `r signif(lm.Durban$coefficients[2],1)` $\pm$ `r signif(coef(summary(lm.Durban))["time", "Std. Error"], 2)` (SE), Eguchi: `r signif(lm.Eguchi$coefficients[2],1)` $\pm$ `r signif(coef(summary(lm.Eguchi))["time", "Std. Error"], 2)` (SE)).
 
-```{r posterior-fixed-effects-plots}
-#| echo: false
-#| message: false
-#| warning: false
-
-post.BF.VS <- fit.stan$draws(c("BF_Fixed", "VS_Fixed"))
-custom_labels <- c( "BF_Fixed" = "B",
-                    "VS_Fixed" = "V")
-
-p.posteriors.VS.BF <- mcmc_dens(post.BF.VS,
-                                pars = c("BF_Fixed", "VS_Fixed"),
-                                facet_args = list(labeller = as_labeller(custom_labels))) + 
-  xlab("") + ylab("Density") +
-  theme_bw()
-
-if (save.fig)
-  save.fig.fcn(fig = p.posteriors.VS.BF,
-               file.name = paste0("figures//posteriors_VS_BF_", model.name, 
-                                  "_", dpi.set, "dpi.png"),
-               replace = T,
-               height = 5, width = 7,
-               dpi = dpi.set)
-
-# Look into why BF.Fixed is positive.
-n.mat <- info.stan$jags.data$n[,1,]
-bf.mat <- rbind(matrix(data = NA, nrow = 1, ncol = length(all.start.year)),
-                       info.stan$jags.data$bf[,1,],
-                matrix(data = NA, nrow = 1, ncol = length(all.start.year)))
-                
-day.mat <- info.stan$jags.data$day[,1,]
-
-# Get rid of day 1 and 100 when n = 0
-n.and.bf <- data.frame(n = n.mat[day.mat > 1 & day.mat < 100],
-                       bf = bf.mat[day.mat > 1 & day.mat < 100])
-
-# low Bft
-n.and.bf %>%
-  filter(bf < 3) -> n.and.bf.low
-
-# high Bft
-n.and.bf %>%
-  filter(bf >= 3 ) -> n.and.bf.high
-
-# Observer fixed effects:
-post.Obs <- fit.stan$draws("alpha")
-p.posteriors.Obs <- mcmc_dens(post.Obs) +
-  xlab("Observer effect") + ylab("Density") +
-  theme_bw()
-
-if (save.fig)
-  save.fig.fcn(fig = p.posteriors.Obs,
-               file.name = paste0("figures//Observer_dens_", model.name, ".png"),
-               replace = T,
-               height = 5, width = 7,
-               dpi = dpi.set)
-
-# posterior theta (NB overdispersion parameter) stats
-
-post.theta <- fit.stan$summary("phi[1]", default_summary_measures(), 
-                               extra_quantiles = ~quantile2(., 
-                                                            probs = c(0.025, 0.975)))
-
-```
-
-### Finding from the New Model
-
-Marginal posterior distributions of the Richards equation parameters provided valuable insights into how annual gray whale migration varied among years. The $P$ parameters, which define the timing of the migration peak, shifted over the years (@fig-P-posteriors), a phenomenon reported in previous studies [@rugh_timing_2001; @eguchi_abundance_2024], although the significance and causes for the changes are unknown. The $S_2$ parameter, which defines the increasing part of the migration curve, also varied annually, indicating that the way the number of migrating whales increased within a season fluctuated from year to year (Appendix @suppfig-S2-posteriors). Similarly, $S_1$ parameter, which defines the decreasing part of the migration curve, varied among seasons (Appendix @suppfig-S1-posteriors).
-
-The fixed effect of visibility was negative, whereas the fixed effect of the Beaufort sea state was positive (@fig-fixed-posteriors). Higher visibility code (less desirable conditions) corresponded with lower detection probabilities but suggested that higher Beaufort sea states corresponded with greater detection probabilities. The observer random effects indicated significant differences among individuals, consistent with the findings of Durban et al. (Appendix @suppfig-observer)).
-
-The marginal posterior distribution of the overdispersion parameter ($\theta$) indicated that the mean was `r signif(post.theta$mean, 3)` (95%CI = \[`r signif(post.theta$q2.5, 3)` - `r signif(post.theta$q97.5, 3)`\], Appendix @suppfig-r-posterior)), indicating that the variance was greater than the mean.
 
 ```{r posterior-Richards-plots}
 #| echo: false
