@@ -1,5 +1,426 @@
 
 # define some functions
+### Claude created some functions to make Stan input from data:
+# =============================================================================
+# Stan_input_direct.R
+#
+# Builds the Stan data list directly from the watch-period data, without
+# building the padded 3-D JAGS arrays (n[d, s, y], obs[d, s, y], ...) first.
+#
+#   Old:  Laake .rda + out_<year>_min<dur>_Tomo_v2.rds
+#           -> LaakeData2JagsInput / data2Jags_input_NoBUGS
+#           -> AllData2JagsInput_NoBUGS -> NoBUGS_Jags_input
+#           -> create.stan.data
+#
+#   New:  Laake .rda + out_<year>_min<dur>_Tomo_v2.rds
+#           -> laake_watch_periods() + new_watch_periods()   (one row per period)
+#           -> assign_observers()                             (top-N fixed effects)
+#           -> create.stan.data.direct()                      (Stan list)
+#
+#   Wrapper that does all of the above:  make.stan.input()
+#
+#   Recent seasons can come from the saved .rds files (default) or straight
+#   from the raw edited files (raw = TRUE), which skips Extract_Data_All_v2.Rmd:
+#
+#     inp <- make.stan.input(min.dur = 60, years = c(2010, 2011, 2015, ...),
+#                            raw = TRUE, raw.dir = "Data/", max.dur = 95)
+#
+# Functions used from your code base:
+#   shift.definition(), fractional_Day2YMDhms()   - Laake shifts
+#   create.observer.list()                        - one ID per person across
+#                                                   Laake's and the new data
+#                                                   (reads Data/Observer_Laake.csv)
+#   get.data(), get.shift()                       - raw = TRUE only
+#                                                   (Granite_Canyon_Counts_fcns.R)
+# =============================================================================
+
+library(dplyr)
+library(lubridate)
+
+
+# -----------------------------------------------------------------------------
+# 1. Laake's data (1967/68 - 2006/07): one row per watch period
+#
+# The steps are the same as in LaakeData2JagsInput(), but the per-combination
+# loop is replaced by one grouped summarise(), which gives the same
+# numbers in a fraction of the time. The cache file name includes min.dur
+# (the old cache, RData/Jags_Richards_LaakeData.rds, ignored min.dur).
+# -----------------------------------------------------------------------------
+laake_watch_periods <- function(min.dur, data.path = "Data", cache.dir = NULL) {
+  
+  if (!is.null(cache.dir)) {
+    cache.file <- file.path(cache.dir, paste0("Laake_periods_min", min.dur, ".rds"))
+    if (file.exists(cache.file)) return(readRDS(cache.file))
+  }
+  
+  e <- new.env()
+  load(file.path(data.path, "PrimaryEffort.rda"), envir = e)
+  load(file.path(data.path, "SecondaryEffort.rda"), envir = e)
+  
+  one_station <- function(effort, station) {
+    effort <- effort[effort$Use, ]
+    ymd <- fractional_Day2YMDhms(effort$begin, effort$Start.year + 1)
+    
+    effort %>%
+      mutate(Shift = shift.definition(ymd$YMD, ymd$hms)) %>%
+      group_by(Date, Shift) %>%
+      mutate(effort.per.shift = max(cumsum(effort))) %>%
+      ungroup() %>%
+      # min.dur is in minutes, effort in days
+      filter(effort.per.shift >= min.dur / (60 * 24)) %>%
+      # pool records with the same season, date, shift, vis and Beaufort
+      group_by(Start.year, Date, Shift, vis, beaufort) %>%
+      summarise(n            = sum(nwhales),
+                obs          = as.character(first(Observer)),
+                watch_length = sum(effort),           # days
+                .groups = "drop") %>%
+      transmute(source       = "laake",
+                start_year   = Start.year,
+                station      = station,
+                day          = as.numeric(as.Date(Date) -
+                                            as.Date(paste0(Start.year, "-12-01"))) + 1,
+                obs, n,
+                bf           = beaufort,
+                vs           = vis,
+                watch_length)
+  }
+  
+  out <- bind_rows(one_station(e$PrimaryEffort, 1L),
+                   one_station(e$SecondaryEffort, 2L))
+  
+  if (!is.null(cache.dir)) saveRDS(out, cache.file)
+  out
+}
+
+
+# -----------------------------------------------------------------------------
+# 2. Recent data (2009/10 onward): one row per watch period, from the
+#    extracted files out_<year>_min<min.dur>_Tomo_v2.rds (Final_Data)
+#
+# years are ending years (2015 = the 2014/2015 season).
+# -----------------------------------------------------------------------------
+read_new_outputs <- function(years, min.dur, data.dir, raw = FALSE,
+                             raw.dir = "Data/", max.dur = 95,
+                             double.obs.years = c(2010, 2011)) {
+  if (raw) {
+    out <- lapply(years, extract_year_raw, in.dir = raw.dir,
+                  min.dur = min.dur, max.dur = max.dur,
+                  double.obs.years = double.obs.years)
+    names(out) <- years
+    return(out)
+  }
+  out <- lapply(years, function(x)
+    readRDS(file.path(data.dir, paste0("out_", x, "_min", min.dur, "_Tomo_v2.rds"))))
+  names(out) <- years
+  out
+}
+
+# Raw edited files (Data/<YEAR>/...) -> the same pieces that are saved in
+# out_<YEAR>_min<dur>_Tomo_v2.rds. This is the part of Extract_Data_All_v2.Rmd
+# that the Stan input needs; the Laake-analysis tables are left out.
+# Needs get.data() and get.shift() from Granite_Canyon_Counts_fcns.R.
+# min.dur and max.dur are in minutes, as min_dur and max_dur in the Rmd.
+# A date with two files is read as two stations; the file whose name sorts
+# first is the primary. double.obs.years lists the seasons where that is
+# expected; two files on a date in any other season gives a warning, and
+# three or more files on a date stops the run.
+extract_year_raw <- function(YEAR, in.dir = "Data/", min.dur = 60, max.dur = 95,
+                             double.obs.years = c(2010, 2011)) {
+  year.dir <- paste0(in.dir, YEAR, "/")
+  FILES <- if (YEAR %in% c(2008, 2023)) list.files(year.dir, pattern = "EditedGW") else
+    list.files(year.dir)
+  
+  data.all <- do.call(rbind, lapply(seq_along(FILES), function(ff)
+    get.data(in.dir, YEAR, FILES = FILES, ff = ff)))
+  
+  run_station <- function(d) {
+    shifts <- seq_along(which(d$V2 %in% "P"))
+    res <- lapply(shifts, function(k) get.shift(YEAR, d, k))
+    list(out  = do.call(rbind, lapply(res, `[[`, "out.df")),
+         sght = do.call(rbind, lapply(res, `[[`, "data")) %>% filter(n > 0))
+  }
+  
+  out.P <- out.S <- sght.P <- sght.S <- list()
+  dates <- unique(data.all$V3)
+  for (i in seq_along(dates)) {
+    d  <- data.all[data.all$V3 == dates[i], ]
+    fs <- unique(d$ff)                  # two files on a day = two stations
+    if (length(fs) > 2)
+      stop("More than two files for ", dates[i], " in ", year.dir, ": ",
+           paste(fs, collapse = ", "))
+    if (length(fs) == 2 && !YEAR %in% double.obs.years)
+      warning(dates[i], ": two files, so ", fs[2], " is read as the secondary station. ",
+              "Add ", YEAR, " to double.obs.years if that is right.")
+    r1 <- run_station(d[d$ff == fs[1], , drop = FALSE])
+    out.P[[i]] <- r1$out; sght.P[[i]] <- r1$sght
+    if (length(fs) == 2) {
+      r2 <- run_station(d[d$ff == fs[2], , drop = FALSE])
+      out.S[[i]] <- r2$out; sght.S[[i]] <- r2$sght
+    }
+  }
+  
+  Data_Out <- do.call(rbind, out.P) %>% mutate(station = "P")
+  Data_Out_2 <- do.call(rbind, out.S)
+  if (!is.null(Data_Out_2)) Data_Out <- rbind(Data_Out, Data_Out_2 %>% mutate(station = "S"))
+  Data_Out <- Data_Out %>% arrange(begin)
+  
+  Final_Data <- Data_Out %>%
+    filter(dur > min.dur / (24 * 60), dur < max.dur / (24 * 60)) %>%
+    filter(bf < 5, vs < 5)
+  
+  list(Final_Data = Final_Data,
+       sightings_primary = sght.P,
+       sightings_secondary = sght.S)
+}
+
+new_watch_periods <- function(out.v2, years) {
+  bind_rows(lapply(seq_along(years), function(k) {
+    fd <- out.v2[[k]]$Final_Data
+    two.stations <- length(unique(fd$station)) > 1
+    if (two.stations) fd <- fd[fd$station %in% c("P", "S"), ]
+    
+    data.frame(source       = "new",
+               start_year   = years[k] - 1,
+               station      = if (two.stations) ifelse(fd$station == "P", 1L, 2L) else 1L,
+               day          = floor(fd$begin),
+               # create.observer.list() matches on upper-case initials
+               obs          = toupper(trimws(as.character(fd$obs))),
+               n            = fd$n,
+               bf           = fd$bf,
+               vs           = fd$vs,
+               watch_length = fd$end - fd$begin,      # days
+               stringsAsFactors = FALSE)
+  }))
+}
+
+# All sightings in the new data: create.observer.list() takes these as input
+new_sightings <- function(out.v2) {
+  get <- function(x, slot, station) {
+    if (is.null(x[[slot]])) return(NULL)
+    tmp <- do.call(rbind, x[[slot]])
+    if (is.null(tmp)) return(NULL)
+    tmp %>%
+      mutate(Observer   = toupper(Observer),
+             year       = year(as.Date(Date, format = "%m/%d/%Y")),
+             Start.year = min(year),
+             station    = station)
+  }
+  bind_rows(c(lapply(out.v2, get, "sightings_primary", "P"),
+              lapply(out.v2, get, "sightings_secondary", "S")))
+}
+
+
+# -----------------------------------------------------------------------------
+# 3. Observers
+#
+# obs_key gives each observer one key in both datasets, so a person who
+# observed before and after 2009 counts as one observer. create.observer.list()
+# gives one ID per person (per Name in Observer_Laake.csv), and initials in
+# the new data that match a Laake identifier take that person's ID:
+#   recent data -> $unique$ID (matched on initials)
+#   Laake data  -> $all$ID for rows where data != "new.data" (Laake codes)
+# The old AllData2JagsInput_NoBUGS() matched the recent data on $all$ID.old
+# (order of first appearance in the sightings), not on ID, which gave
+# post-2009 observers the IDs of other people.
+#
+# The fixed-effect index then goes 1..N.obs to the N.obs observers with the
+# most watch periods (both stations, all years); every other observer gets
+# N.obs + 1.
+# -----------------------------------------------------------------------------
+build_observer_lookup <- function(sightings) {
+  ol <- create.observer.list(sightings %>% select(Start.year, Observer))
+  bind_rows(
+    ol$unique %>%
+      transmute(source = "new", obs = as.character(obs), obs_key = as.character(ID)),
+    ol$all %>%
+      filter(data != "new.data") %>%
+      transmute(source = "laake", obs = as.character(obs), obs_key = as.character(ID))
+  ) %>%
+    distinct(source, obs, .keep_all = TRUE)
+}
+
+assign_observers <- function(periods, obs.lookup, N.obs = 10) {
+  periods <- periods %>% left_join(obs.lookup, by = c("source", "obs"))
+  
+  no.key <- is.na(periods$obs_key) & !is.na(periods$obs)
+  if (any(no.key)) {
+    warning("No observer ID for: ",
+            paste(unique(paste0(periods$source[no.key], ":", periods$obs[no.key])),
+                  collapse = ", "),
+            ". Each is treated as a separate observer.")
+    periods$obs_key[no.key] <- paste0(periods$source[no.key], ":", periods$obs[no.key])
+  }
+  
+  observers <- periods %>%
+    filter(!is.na(obs_key)) %>%
+    group_by(obs_key) %>%
+    summarise(n_periods = n(),
+              initials  = paste(unique(obs), collapse = "/"),
+              .groups = "drop") %>%
+    arrange(desc(n_periods), suppressWarnings(as.numeric(obs_key)), obs_key) %>%
+    mutate(obs_idx = ifelse(row_number() <= N.obs, row_number(), N.obs + 1L))
+  
+  periods$obs_idx <- observers$obs_idx[match(periods$obs_key, observers$obs_key)]
+  periods$obs_idx[is.na(periods$obs_idx)] <- N.obs + 1L   # missing observer -> "others"
+  periods$obs_idx <- as.integer(periods$obs_idx)
+  
+  list(periods = periods, observers = observers)
+}
+
+
+# -----------------------------------------------------------------------------
+# 4. Stan data list
+#
+# The output is the same as create.stan.data()$stan.data, with the same
+# switches and defaults. periods must have the columns start_year, station,
+# day, n, bf, vs (raw codes), watch_length (days) and obs_idx.
+# -----------------------------------------------------------------------------
+create.stan.data.direct <- function(periods, max.day = 100,
+                                    use_trend_P = 1, use_trend_Max = 1,
+                                    use_pooling_Max = 1, sd_unpooled_Max = 5,
+                                    use_plateau = 0, plateau_by_year = 0, sd_delta = 5,
+                                    anchor_mu = qlogis(0.8), anchor_sd = 0.1622,
+                                    independent_corr = 0,
+                                    S1_by_season = 1, S2_by_season = 1,
+                                    likelihood_NB = 1,
+                                    gamma_fix = 1, estimate_gamma = 1, separate_gamma = 0,
+                                    gamma_prior_mu = 1.0, gamma_prior_sd = 1.0,
+                                    use_shape_dev = 0, n_period = 20, zi_mode = 1) {
+  
+  if (max.day %% n_period != 0) stop("max.day must be divisible by n_period")
+  if (any(periods$day <= 1 | periods$day >= max.day))
+    stop("Some watch periods fall on day 1 or day max.day, where N is fixed at 0")
+  
+  start.years <- sort(unique(periods$start_year))
+  
+  flat_df <- periods %>%
+    mutate(year_idx = match(start_year, start.years),
+           .row = row_number()) %>%
+    # same order as before: season, day, then station, then period
+    arrange(year_idx, day, station, .row)
+  
+  list(
+    n_year       = length(start.years),
+    n_days       = max.day,
+    n_observer   = max(flat_df$obs_idx),
+    N_flat       = nrow(flat_df),
+    n            = flat_df$n,
+    bf           = flat_df$bf,
+    vs           = flat_df$vs - 1,              # raw visibility code, shifted
+    observer_idx = flat_df$obs_idx,
+    watch_length = flat_df$watch_length,
+    year_values  = start.years - mean(start.years),
+    day_idx      = as.integer(flat_df$day),
+    year_idx     = as.integer(flat_df$year_idx),
+    
+    sd_beta1_P = 2,
+    beta0_Max_mu = 7.6,
+    sd_beta0_Max = 2,
+    sd_beta1_Max = 2,
+    sd_BF = 2,
+    sd_VS = 2,
+    sd_sigma_proc_P = 5,
+    sd_sigma_proc_Max = 5,
+    alpha_S_mu = 10,
+    alpha_S_sd = sqrt(10),
+    beta_S_shape = 1,
+    beta_S_rate = 1,
+    sigma_Obs_max = 1.5,
+    phi_max = 50,
+    
+    anchor_mu = anchor_mu,
+    anchor_sd = anchor_sd,
+    boundary_N = 0.0001,
+    
+    centred_P = 1,
+    centred_Max = 1,
+    use_process_error = 0,
+    use_shape_dev = use_shape_dev,
+    independent_corr = independent_corr,
+    n_period = n_period,
+    period_idx = rep(1:n_period, each = max.day / n_period),
+    sd_sigma_shape = 0.5,
+    S_const_shape = 10,
+    S_const_rate = 1,
+    
+    use_trend_P = use_trend_P,
+    use_trend_Max = use_trend_Max,
+    use_pooling_Max = use_pooling_Max,
+    sd_unpooled_Max = sd_unpooled_Max,
+    use_plateau = use_plateau,
+    plateau_by_year = plateau_by_year,
+    sd_delta = sd_delta,
+    S1_by_season = S1_by_season,
+    S2_by_season = S2_by_season,
+    likelihood_NB = likelihood_NB,
+    
+    gamma_fix = gamma_fix,
+    estimate_gamma = estimate_gamma,
+    separate_gamma = separate_gamma,
+    gamma_lower = -0.60,
+    gamma_prior_mu = gamma_prior_mu,
+    gamma_prior_sd = gamma_prior_sd,
+    
+    zi_mode = zi_mode,
+    zi_a_mu = -3,
+    zi_a_sd = 2,
+    zi_b_sd = 1
+  )
+}
+
+
+# -----------------------------------------------------------------------------
+# 5. Wrapper: raw inputs -> Stan list
+#
+# ... goes to create.stan.data.direct() (sensitivity switches).
+# Returns the Stan list plus the tables it came from, for checks and plots.
+# -----------------------------------------------------------------------------
+make.stan.input <- function(min.dur, years, data.dir = NULL, laake.data.path = "Data",
+                            max.day = 100, N.obs = 10, laake.cache.dir = "RData",
+                            raw = FALSE, raw.dir = "Data/", max.dur = 95,
+                            double.obs.years = c(2010, 2011), ...) {
+  
+  out.v2  <- read_new_outputs(years, min.dur, data.dir, raw = raw,
+                              raw.dir = raw.dir, max.dur = max.dur,
+                              double.obs.years = double.obs.years)
+  periods <- bind_rows(laake_watch_periods(min.dur, laake.data.path, laake.cache.dir),
+                       new_watch_periods(out.v2, years))
+  
+  obs.lookup <- build_observer_lookup(new_sightings(out.v2))
+  obs.out    <- assign_observers(periods, obs.lookup, N.obs = N.obs)
+  
+  list(stan.data   = create.stan.data.direct(obs.out$periods, max.day = max.day, ...),
+       periods     = obs.out$periods,
+       observers   = obs.out$observers,
+       start.years = sort(unique(periods$start_year)),
+       min.dur     = min.dur)
+}
+
+
+# -----------------------------------------------------------------------------
+# 6. Check the new list against one from the old workflow
+#
+#   old <- create.stan.data(jags.data = NoBUGS_Jags_input(...)$jags.data)$stan.data
+#   new <- make.stan.input(...)$stan.data
+#   compare.stan.data(old, new)
+# -----------------------------------------------------------------------------
+compare.stan.data <- function(old, new, tol = 1e-8) {
+  same <- function(a, b) {
+    if (length(a) != length(b)) return(FALSE)
+    if (is.numeric(a) && is.numeric(b))
+      return(isTRUE(all.equal(as.numeric(a), as.numeric(b), tolerance = tol)))
+    identical(a, b)
+  }
+  keys <- union(names(old), names(new))
+  res <- data.frame(element = keys,
+                    match = sapply(keys, function(k) same(old[[k]], new[[k]])),
+                    row.names = NULL)
+  res$note <- ifelse(!keys %in% names(old), "only in new",
+                     ifelse(!keys %in% names(new), "only in old", ""))
+  res
+}
+
+### Claude functions
 
 # Stan inits function. This funciton requires an object named sd, which contains
 # valid stan data to be present in the workspace. 
@@ -485,16 +906,16 @@ create.observer.list <- function(sightings){
     mutate(Identifier = as.factor(Observer)) %>%
     select(ID, Identifier, Name) -> Observer.not.NA.2
   
-  Observer.1 <- rbind(Observer.not.NA, 
-                      Observer.NA, 
+  Observer.1 <- rbind(Observer.not.NA,
+                      Observer.NA,
                       Observer.Initial.NA,
-                      Observer.not.NA.2) 
+                      Observer.not.NA.2)
   
   uniq.Observer.1 <- data.frame(Name = unique(Observer.1$Name),
                                 ID.new = seq(1:length(unique(Observer.1$Name))))
   
   uniq.Observer.1  %>%
-    left_join(Observer.1, by = "Name") %>% #-> tmp # 
+    left_join(Observer.1, by = "Name") %>% #-> tmp #
     rename(ID.old = ID) %>%
     select(-Name) %>%
     rename(ID = ID.new) %>%
@@ -504,13 +925,13 @@ create.observer.list <- function(sightings){
   Observers.new <- unique(sightings$Observer)
   new.observers <- data.frame(ID.old = seq(1, length(Observers.new)),
                               Identifier = Observers.new,
-                              ID = seq((max(Observer.2$ID)+1), 
+                              ID = seq((max(Observer.2$ID)+1),
                                        (max(Observer.2$ID) + length(Observers.new))),
                               data = "new.data")
   
   # Combine "old" and "new" observer lists
   # Find observers who showed up in both datasets.
-  # Keep the original observer ID. 
+  # Keep the original observer ID.
   Observer.2 %>%
     left_join(new.observers, by = "Identifier") %>% #-> tmp #
     filter(!is.na(ID.y)) %>% #-> tmp#
@@ -520,40 +941,41 @@ create.observer.list <- function(sightings){
               data = data.x) -> tmp
   
   # ID.new needs to be replaced with the "new" Laake-based ID (ID)
-  for (k in 1:nrow(tmp)){
+  # FIXED 2026-12-09: seq_len() instead of 1:nrow(), which ran once with NAs
+  # and stopped with an error when no new observer was in Laake's list.
+  for (k in seq_len(nrow(tmp))){
     new.observers[new.observers$ID == tmp$ID.new[k], "ID"] <- tmp$ID[k]
     
   }
-
+  
   tmp.4 <- rbind(Observer.2, new.observers) %>%
     mutate(Observer = Identifier) %>%
     select(-Identifier) %>%
-    na.omit() 
+    na.omit()
   
-  # Fix one observer because "ARV/AVS" is not usable 
+  # Fix one observer because "ARV/AVS" is not usable
   ARV.ID <- tmp.4[tmp.4$Observer == "ARV/AVS", "ID"]
   ARV.ID.old <- tmp.4[tmp.4$Observer == "ARV/AVS", "ID.old"]
   tmp.4 %>%
-    filter(Observer != "ARV/AVS") %>%  
+    filter(Observer != "ARV/AVS") %>%
     droplevels()  -> tmp.5
   
   # add those initials back in with the same ID
-  all.observers <- rbind(tmp.5, 
+  all.observers <- rbind(tmp.5,
                          data.frame(ID.old = c(ARV.ID.old, ARV.ID.old),
-                                    ID = c(ARV.ID, ARV.ID), 
+                                    ID = c(ARV.ID, ARV.ID),
                                     Observer = c("ARV", "AVS"),
                                     data = "pre2009")) %>%
-    mutate(obs = Observer) 
-    
+    mutate(obs = Observer)
+  
   all.observers %>%
-    distinct(obs, .keep_all = T) -> uniq.observers 
+    distinct(obs, .keep_all = T) -> uniq.observers
   
   observers.list <- list(all = all.observers,
                          unique = uniq.observers)
   
   return(observers.list)
 }
-
 
 # retrieve BUGS results
 get.results.BUGS <- function(BUGS.file.name, end.year){
@@ -3561,8 +3983,10 @@ get.data <- function(in.dir, YEAR, FILES, ff){
   # look at the first three letters of the first line
   first.3 <- str_sub(all.lines[1], start = 1, end = 3)
   
-  #if (is.na(as.numeric(first.3)))
-  if (is.character(first.3))  
+  # FIXED 2026-12-09: is.character() is always TRUE, so the first line was
+  # always dropped, even when it was a data line. Drop it only when it does
+  # not start with a line number (e.g., a "#Edited" header).
+  if (is.na(suppressWarnings(as.numeric(first.3))))
     all.lines <- all.lines[2:length(all.lines)]
   
   # look at all event code
@@ -3608,7 +4032,9 @@ get.data <- function(in.dir, YEAR, FILES, ff){
   
   # if there is no "E" at the end, Add "E" with time equal to 1 second after
   # the last entry.
-  if (length(Ends) == 0 | max(Ends) != nrow(data)){
+  # FIXED 2026-12-09: || instead of |, so max() is not called on an empty
+  # vector (a warning, which stops the Rmd when options(warn = 2)).
+  if (length(Ends) == 0 || max(Ends) != nrow(data)){
     row.num <- as.numeric(data[nrow(data), 1])
     row.num.char <- ifelse(row.num < 100, 
                            paste0("0", as.character(row.num+1)),
@@ -3643,23 +4069,59 @@ get.data <- function(in.dir, YEAR, FILES, ff){
       #} else {
       #Diffs[t,] <- (as.numeric(data[Starts[t], 4]) - as.numeric(data[Ends, 4])) * 24 * 60 * 60
       #}
-
+      
     }
     
     #Select the differences that are likely errors (End, <90 seconds, Start. Oops!)
     Oops <- which(Diffs >=0 & Diffs<91,arr.ind = T) 
     
-    if(length(Oops)>0){ #If there are any suspect errors, remove them from the data file
-      data <- data[-c(Starts[Oops[1]], (Starts[Oops[1]]+1), Ends[Oops[2]]),]
+    # FIXED 2026-12-09: Oops is a matrix (column 1 = start, column 2 = end).
+    # Oops[1] and Oops[2] only picked the right pair when there was one match;
+    # with two or more, Oops[2] was the second match's start row, so the wrong
+    # E line was removed and later pairs were left in. Now every pair is removed.
+    #
+    # The line after B used to be removed as well. It is usually the P line,
+    # and removing it at a watch change merged two watches into one that
+    # max_dur then dropped. Now the P line is removed only when it restarts
+    # the same watch: same observers as the P before the break, in the same
+    # 90-min block (07:30-09:00, 09:00-10:30, ...). Any other line after B is kept.
+    if(nrow(Oops)>0){ #If there are any suspect errors, remove them from the data file
+      P.rows <- which(data$V2 == "P")
+      rows.to.remove <- c()
+      for (j in seq_len(nrow(Oops))){
+        B.row <- Starts[Oops[j, 1]]
+        E.row <- Ends[Oops[j, 2]]
+        rows.to.remove <- c(rows.to.remove, B.row, E.row)
+        
+        next.row <- B.row + 1
+        prev.P <- P.rows[P.rows < E.row]
+        if (next.row <= nrow(data) && isTRUE(data$V2[next.row] == "P") &&
+            length(prev.P) > 0){
+          prev.P <- max(prev.P)
+          same.obs <- setequal(toupper(c(data$V5[next.row], data$V6[next.row])),
+                               toupper(c(data$V5[prev.P], data$V6[prev.P])))
+          # 90-min blocks from 07:30, each including its start time
+          # (shift.definition() puts 09:00:00 in the 07:30-09:00 shift)
+          block <- function(r) {
+            hr <- hour(hms(data[r, 4])) + minute(hms(data[r, 4]))/60 +
+              second(hms(data[r, 4]))/3600
+            floor((hr - 7.5)/1.5)
+          }
+          same.shift <- block(next.row) == block(prev.P)
+          if (same.obs & isTRUE(same.shift))
+            rows.to.remove <- c(rows.to.remove, next.row)
+        }
+      }
+      data <- data[-unique(rows.to.remove),]
     }
   }
   
   BeginDay <- mdy(data$V3) - mdy(paste0("11/30/", (YEAR - 1)))
   # Decimal hour of shift start time
   BeginHr <- hour(hms(data[, 4])) + 
-                    minute(hms(data[, 4]))/60 + 
-                    second(hms(data[, 4]))/3600 
-                  
+    minute(hms(data[, 4]))/60 + 
+    second(hms(data[, 4]))/3600 
+  
   #BeginHr <- as.numeric(data$V4)
   
   data %>% 
@@ -3674,6 +4136,7 @@ get.data <- function(in.dir, YEAR, FILES, ff){
   
   return(data)
 }
+
 
 # 
 # A function to extract one shift from a data file. Use get.data first and
