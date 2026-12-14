@@ -271,27 +271,47 @@ To determine how well the best model fit to the observed data, posterior predict
 
 
 ## Sensitivity Analysis
-Once the best model was selected, a series of sensitivity analyses were conducted. 
+Once the best model was selected, a series of sensitivity analyses were conducted. The first four sensitivity analyses were designed to determine whether or not the Richards' shape exponent parameter ($\gamma$) can be estimated from the data and, if so, if the prior specification can affect the results. If there was sufficient information in the data for the parameter, prior specification should not affect the outcome. The possible shrinkage effect of the hierarchical structure on $\text{log}_{Max,y}$ was tested by assigning independent diffuse priors for each year. Sensitivity of prior distribution for the detection probability was tested by defining a wider prior distribution. The assumption of a temporal trend in the peak was tested by treating the parameter without a trend. 
 
-(1) Treating the fixed shape exponent $\gamma = 1$ as a parameter with a prior distribution:
+(1) Treating the fixed shape exponent $\gamma = 1$ as a parameter to be estimated with a prior distribution:
 
 $$ \gamma \sim N(0, 1^2)T(-0.6, \infty) $$
+
+The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards.
 
 (2) Alternative prior mean for the shape exponent $\gamma$:
 
 $$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$ 
 
-The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards.
-
 (3) Alternative prior scale for the shape exponent $\gamma$:
 
 $$ \gamma \sim N(0, 2^2)T(-0.6, \infty) $$
 
-(4) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
+(4) No temporal trend in peak timing ($P$):
+
+$$ \beta_{1,P} \equiv 0$$ $$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
+
+(5) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
 
 $$ \text{log}N_{max,y} \overset{\text{iid}}{\sim}N(7.6, 5^2), \qquad y = 1, \dots, Y $$
 
 where Y = `r length(all.start.year)` for the 2025/2026 season.
+
+(6) Shared non-parametric shape deviation from the Richards equation among seasons:
+
+$$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$ 
+
+where the first three terms of the right hand side of the equation are the Richards equation.
+
+$$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$ 
+
+
+where W was tested for either 20 5-day periods over each 100-day season.
+
+(7) Same as (6) but W was tested for 10 10-day periods over each 100-day season.
+
+(8) The prior mean for the $\gamma$ parameter was changed from 1.0 to 0.0
+
 
 (5) Alternative mean detection probability:
 
@@ -299,15 +319,8 @@ $$ \pi_0 \sim N(logit(p_0^*), 0.1622^2), \qquad p_0^* \in \{0.70, 0.90\}  $$
 
 The variance ($0.1622^2$) was obtained from Durban et al. (2015).
 
-(6) No temporal trend in peak timing ($P$):
 
-$$ \beta_{1,P} \equiv 0$$ $$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
 
-(7) Shared non-parametric shape deviation from the Richards equation among seasons:
-
-$$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$ where the first three terms of the right hand side of the equation are the Richards equation.
-
-$$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$ where W was tested for either 20 5-day periods or 10 10-day periods over each 100-day season.
 
 (8) Making the zero-inflation as a function of the mean counts:
 
