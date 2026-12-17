@@ -33,7 +33,11 @@ library(purrr)
 source("Granite_Canyon_Counts_fcns.R")
 RData.dir <-"M://R//Granite_Canyon_Counts//RData//"
 
-# Sensitivity analyses are done only on two models (M1a2_0gamma_mod5_ZI1 and M1a2_0gamma_mod5_ZI0)
+# Sensitivity analyses are done only on two models (M1a2_0gamma_mod5_ZI1 and 
+# M1a2_0gamma_mod5_ZI0). 
+# ZI0: without zero-inflation
+# ZI1: with zero-inflation
+
 # The default values for S1, S2, and likelihood in create.stan.data are set
 # to run the M1a2 model as of 2026-07-29
 
@@ -128,11 +132,11 @@ params <- c("S1", "S2", "P", "sigma_shape",
 
 # The best model (from Stan_Richards_Model_Comparison.R):
 best.out <- readRDS(paste0(RData.dir, "Richards_HSSM_M1a2_0gamma_mod5_ZI1_stan_info.rds"))
-sd.1 <- best.out$stan.data
+#sd.1 <- best.out$stan.data
 ## NEED TO DEFINE THESE FIRST. THEY ARE USED IN THE INTITS FUNCTION 2026-08-13
 ## sd IS STAN DATA. GENERIC STAN INPUT DATA ARE NEEDED
-n_year <- sd.1$n_year
-n_observer <- sd.1$n_observer
+n_year <- best.out$stan.data$n_year
+n_observer <- best.out$stan.data$n_observer
 
 # First two models from the initial run:
 models <- c("ZI1",
@@ -355,7 +359,7 @@ if (!file.exists(paste0(RData.dir, "sensitivity_6_out.rds"))){
   saveRDS(sen.6.out, 
           file = paste0(RData.dir, "sensitivity_6_out.rds"))
 } else {
-  sen.6.out <- readRDS(paste0(RData.dirm, "sensitivity_6_out.rds"))
+  sen.6.out <- readRDS(paste0(RData.dir, "sensitivity_6_out.rds"))
 }
 
 ## ZI2_shape_dev1 is better than ZI2_P0 by dLOOIC = 47. So using the shape dev
@@ -396,10 +400,9 @@ if (!file.exists(paste0(RData.dir, "sensitivity_7_out.rds"))){
   sen.7.out <- readRDS(paste0(RData.dir, "sensitivity_7_out.rds"))
 }
 
-## Period10 was dLOOIC = 23.4 from ShapeDev1 (period = 20). Although there was
+## Period10 was dLOOIC = 23.4 away from ShapeDev1 (period = 20). Although there was
 ## no divergent or convergence issues, period = 20 seems to be better than
 ## period = 10. 
-
 
 ## Sensitivity 8: gamma_prior_mu = 0
 ## The default is gamma_prior_mu = 1.
@@ -430,12 +433,13 @@ if (!file.exists(paste0(RData.dir, "sensitivity_8_out.rds"))){
   sen.8.out <- readRDS(paste0(RData.dir, "sensitivity_8_out.rds"))
 }
 
+## ZI2_gammaMu0 is better than ZI2 by dLOOIC = 48.7
+## No divergent or convergence issues. One large Pareto k value.
 
 
-
-## Sensitiviy 9: #  9. gamma_prior_sd = 2.0
+## Sensitiviy 9: gamma_prior_sd = 2.0
 if (!file.exists(paste0(RData.dir, "sensitivity_9_out.rds"))){
-  info <- readRDS(paste0(RData.dirm, "Richards_HSSM_M1a2_1gamma_mod5_ZI2_stan_info.rds"))
+  info <- readRDS(paste0(RData.dir, "Richards_HSSM_M1a2_1gamma_mod5_ZI2_stan_info.rds"))
   out.file <- "Richards_HSSM_M1a2_1gamma_mod5_ZI2_gammaSD2_stan"
   
   mod <- cmdstan_model(mod.file, 
@@ -448,7 +452,7 @@ if (!file.exists(paste0(RData.dir, "sensitivity_9_out.rds"))){
   n_observer <- sd$n_observer
   
   sd$estimate_gamma <- 1
-  sd$gamma_prior_mu <- 1
+  sd$gamma_prior_mu <- 0
   sd$gamma_prior_sd <- 2
   sd$zi_mode <- 2
   sd$use_shape_dev <- 0
@@ -466,6 +470,10 @@ if (!file.exists(paste0(RData.dir, "sensitivity_9_out.rds"))){
   sen.9.out <- readRDS(paste0(RData.dir, "sensitivity_9_out.rds"))
 }
 
+## Not much difference betwen the two models: dLOOIC = 1.34 for gammaSD2.
+## Maximum Rhat = 1.0106 for gammaSD2, so not greatest. One large Pareto k value
+## 
+
 # Sensitivity 10. anchor_mu = qlogis(0.70) Detection probability
 # This should affect the estimated abundance greatly, as the data
 # do not inform this parameter at all. Same as the next sensitivity
@@ -477,11 +485,6 @@ if (!file.exists(paste0(RData.dir, "sensitivity_10_out.rds"))){
   mod <- cmdstan_model(mod.file, 
                        cpp_options = list(stan_threads = TRUE, 
                                           O = 3))
-  
-  sd <- info$stan.data
-  n_year <- sd$n_year
-  n_days <- sd$n_days
-  n_observer <- sd$n_observer
   
   sd$estimate_gamma <- 1
   sd$anchor_mu = qlogis(0.7)
@@ -500,20 +503,18 @@ if (!file.exists(paste0(RData.dir, "sensitivity_10_out.rds"))){
   sen.10.out <- readRDS(paste0(RData.dir, "sensitivity_10_out.rds"))
 }
 
+## No divergent or convergence issues for anchorMu70. All Pareto k values
+## are < 0.7. dLOOIC = 1.13 from ZI2. 
+
 # Sensitivity 11. anchor_mu = qlogis(0.90) — 
 # detection sensitivity. This should affect the estimates greatly
-if (!file.exists(paste0(Data.dir, "sensitivity_11_out.rds"))){
+if (!file.exists(paste0(RData.dir, "sensitivity_11_out.rds"))){
   info <- readRDS(paste0(RData.dir, "Richards_HSSM_M1a2_1gamma_mod5_ZI2_stan_info.rds"))
   out.file <- "Richards_HSSM_M1a2_1gamma_mod5_ZI2_anchorMu90_stan"
   
   mod <- cmdstan_model(mod.file, 
                        cpp_options = list(stan_threads = TRUE, 
                                           O = 3))
-  
-  sd <- info$stan.data
-  n_year <- sd$n_year
-  n_days <- sd$n_days
-  n_observer <- sd$n_observer
   
   sd$estimate_gamma <- 1
   sd$anchor_mu = qlogis(0.9)
@@ -532,6 +533,9 @@ if (!file.exists(paste0(Data.dir, "sensitivity_11_out.rds"))){
   sen.11.out <- readRDS(paste0(RData.dir, "sensitivity_11_out.rds"))
 }
 
+## anchorMu90 is dLOOIC 1.93 from ZI2. No divergence issues. The largest Rhat
+## is 1.016. ESS values look fine. One large Pareto k value. 
+
 ## Combine all the LOOIC dataframes and make a master comparison:
 ## The base pipe "|>" is better because %>% creates a temporary
 ## environment in which mget() looks for. The base pipe looks
@@ -549,7 +553,7 @@ ls(pattern = "^sen\\.[0-9]+\\.out$") |>
   arrange(by = Estimate) -> all.LOOIC.df
 
 # When comparing all these models, 1gamma-ZI2-ShapeDev1 seems to be
-# better than others. The base model (1gamma-ZI2) is about 46 
+# better than others. The base model (1gamma-ZI2) is about 49 
 # LOOIC points less than the top model. 
 # 
 # Compare the abundance estimates:
@@ -575,11 +579,11 @@ top.Nhats <- map2(top.Nhats,
 
 top.Nhats.1 <- map(
   top.Nhats,
-  ~mutate(.x, Start.Year = best.out$jags.data$start.years))
+  ~mutate(.x, Start.Year = best.out$stan.input$start.years))
 
 all.Nhats <- do.call(rbind, top.Nhats.1)
 
-ggplot(all.Nhats) +
+p.all.Nhats <- ggplot(all.Nhats) +
   geom_pointrange(aes(x = Start.Year, 
                       y = median,
                       ymin = q2.5,
@@ -602,7 +606,7 @@ ggplot(medians.wide) +
                  color = Start.Year)) +
   geom_point(aes(x = ZI2, y = ZI2_P0,
                  color = Start.Year)) +
-  geom_point(aes(x = ZI2, y = ZI2_PoolMax0,
+  geom_point(aes(x = ZI2, y = ZI2_gammaMu0,
                  color = Start.Year)) +
   geom_abline(slope = 1, color = "red", linewidth = 1)
   
@@ -611,7 +615,7 @@ ggplot(medians.wide) +
 medians.wide %>%
   transmute(dif.ShapeDev1 = (ZI2_ShapeDev1 - ZI2)/ZI2, 
             dif.ShapeDev1_Period10 = (ZI2_ShapeDev1_Period10 - ZI2)/ZI2,
-            dif.PoolMax0 = (ZI2_PoolMax0 - ZI2)/ZI2,
+            dif.gammaMu0 = (ZI2_gammaMu0 - ZI2)/ZI2,
             dif.P0 = (ZI2_P0 - ZI2)/ZI2,
             Start.Year = Start.Year) -> dif.medians
   
@@ -621,9 +625,10 @@ ggplot(dif.medians) +
   geom_point(aes(x = Start.Year,
                  y = dif.ShapeDev1_Period10*100), color = "yellow") +
   geom_point(aes(x = Start.Year,
-                 y = dif.PoolMax0*100), color = "green") +
+                 y = dif.gammaMu0*100), color = "green") +
   geom_point(aes(x = Start.Year,
-                 y = dif.P0*100), color = "purple")
+                 y = dif.P0*100), color = "purple") +
+  ylab("Proportional difference in median from ZI2 (%)")
   
 
 # 
