@@ -6,7 +6,7 @@
 # Granite_Canyon_Counts_fcns.R. 2026-12-09
 # 
 # Translation of the JAGS Richards model to Stan is possible because 
-# if N ~ Poisson(A) and n | N ~ Binomial(N, p), then n ~ Poisson(Ap) exactly;
+# if N ~ Poisson(A) and n | N ~ Binomial(N, p), then n ~ Poisson(Ap);
 # 
 # The manuscript's whole argument for single-observer estimation rests on anchoring 
 # baseline detection at 0.80 via an informative prior — but this code doesn't do that. 
@@ -61,89 +61,110 @@ RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 
 # all models were fit into one file (mod5_ZI) with various switches:
 model.version <- "mod5_ZI"
-zi_mode <- 2 # 0, 1, or 2
-estimate_gamma <- 1  # 0, 1, or 2 (2 does not do well - tested in sensitivity)
+
+zi <- c(0, 1, 2) # 0, 1, or 2
+gammas <- c(0, 1, 2)  # 0, 1 or 2 (2 does not do well - tested in sensitivity)
 
 file <- file.path(paste0("models//model_Richards_HSSM_", model.version, ".stan"))
 
-for (S1 in 1:length(S1.vec)){
-  S1_by_season <- ifelse(S1.vec[S1] == 1, 1, 0)
-  for (S2 in 1:length(S2.vec)){
-    S2_by_season <- ifelse(S2.vec[S2] == 1, 1, 0)
-    for (lkhd in 1:length(lkhd.NB.vec)){
-      likelihood_NB <- ifelse(lkhd.NB.vec[lkhd] == 1, 1, 0)
-      model.lkhd <- ifelse(lkhd.NB.vec[lkhd] == 1, "a2", "a1")      
-      if (S1_by_season == 1 & S2_by_season == 1){
-        model.M <- "M1"
-      } else if (S1_by_season == 1 & S2_by_season == 0){
-        model.M <- "M3"
-      } else if (S1_by_season == 0 & S2_by_season == 1){
-        model.M <- "M4"
-      } else {
-        model.M <- "M2"
-      }
-      
-      model <- paste0(model.M, model.lkhd)
-      out.file <- paste0("Richards_HSSM_", model, "_", estimate_gamma, 
-                           "gamma_", model.version, zi_mode, "_stan")
-      
-      #m <- m + 1
-      # Compile with aggressive C++ optimization flags
-      mod <- cmdstan_model(file, 
-                           cpp_options = list(stan_threads = TRUE, 
-                                              O = 3))
-      
-      stan.input <- make.stan.input(min.dur = min.dur, 
-                                    years = years, 
-                                    data.dir = "RData//V2.1_May2026",
-                                    laake.data.path = "Data//",
-                                    max.day = max.day, 
-                                    N.obs = 10, 
-                                    laake.cache.dir = "RData//",
-                                    raw = FALSE, 
-                                    raw.dir = "Data//", 
-                                    max.dur = 95,
-                                    double.obs.years = c(2010, 2011),
-                                    S1_by_season = S1_by_season,
-                                    S2_by_season = S2_by_season,
-                                    zi_mode = zi_mode,
-                                    estimate_gamma = estimate_gamma)
-      
-      n_year <- stan.input$stan.data$n_year
-      n_observer <- stan.input$stan.data$n_observer
-      sd <- stan.input$stan.data
-      
-      
-      #mod <- cmdstan_model(file)
-      if (!file.exists(paste0(RData.dir, out.file, ".rds"))){
-        tic <- Sys.time()
-        fit_stan <- mod$sample(
-          data            = sd,
-          init            = stan_init_fn,
-          chains          = 4,
-          parallel_chains = 4,
-          threads_per_chain = 2,
-          iter_warmup     = 1500,
-          iter_sampling   = 2000,
-          adapt_delta     = 0.90  
-        )
-        
-        toc <- Sys.time() - tic
-        
-        fit_stan$save_object(file = paste0(RData.dir, out.file, ".rds"))
-        
-        saveRDS(list(model.file = file,
-                     stan.data = stan.input$stan.data,
-                     jags.data = stan.input$jags.data,
-                     init_fn = stan_init_fn(),
-                     System = Sys.getenv(),
-                     Run.date = Sys.Date(),
-                     Run.time = toc),
-                file = paste0(RData.dir, out.file, "_info.rds"))
-        
-      } 
+for (k_zi in 1:length(zi)){
+  zi_mode <- zi[k_zi]
+  for (k_gammas in 1:length(gammas)){
+    
+    if (gammas[k_gammas] == 0){
+      estimate_gamma <- 0
+      separate_gamma <- 0
+    } else if (gammas[k_gammas] == 1){
+      estimate_gamma <- 1
+      separate_gamma <- 0
+    } else if (gammas[k_gammas] == 2){
+      estimate_gamma <- 1
+      separate_gamma <- 1
     }
+
+    for (S1 in 1:length(S1.vec)){
+      S1_by_season <- ifelse(S1.vec[S1] == 1, 1, 0)
+      for (S2 in 1:length(S2.vec)){
+        S2_by_season <- ifelse(S2.vec[S2] == 1, 1, 0)
+        for (lkhd in 1:length(lkhd.NB.vec)){
+          likelihood_NB <- ifelse(lkhd.NB.vec[lkhd] == 1, 1, 0)
+          model.lkhd <- ifelse(lkhd.NB.vec[lkhd] == 1, "a2", "a1")      
+          if (S1_by_season == 1 & S2_by_season == 1){
+            model.M <- "M1"
+          } else if (S1_by_season == 1 & S2_by_season == 0){
+            model.M <- "M3"
+          } else if (S1_by_season == 0 & S2_by_season == 1){
+            model.M <- "M4"
+          } else {
+            model.M <- "M2"
+          }
+          
+          model <- paste0(model.M, model.lkhd)
+          out.file <- paste0("Richards_HSSM_", model, "_", gammas[k_gammas], 
+                             "gamma_", model.version, zi_mode, "_stan")
+          
+          #m <- m + 1
+          # Compile with aggressive C++ optimization flags
+          mod <- cmdstan_model(file, 
+                               cpp_options = list(stan_threads = TRUE, 
+                                                  O = 3))
+          
+          stan.input <- make.stan.input(min.dur = min.dur, 
+                                        years = years, 
+                                        data.dir = "RData//V2.1_May2026",
+                                        laake.data.path = "Data//",
+                                        max.day = max.day, 
+                                        N.obs = 10, 
+                                        laake.cache.dir = "RData//",
+                                        raw = FALSE, 
+                                        raw.dir = "Data//", 
+                                        max.dur = 95,
+                                        double.obs.years = c(2010, 2011),
+                                        S1_by_season = S1_by_season,
+                                        S2_by_season = S2_by_season,
+                                        zi_mode = zi_mode,
+                                        estimate_gamma = estimate_gamma,
+                                        separate_gamma = separate_gamma)
+          
+          n_year <- stan.input$stan.data$n_year
+          n_observer <- stan.input$stan.data$n_observer
+          sd <- stan.input$stan.data
+          
+          #mod <- cmdstan_model(file)
+          if (!file.exists(paste0(RData.dir, out.file, ".rds"))){
+            tic <- Sys.time()
+            fit_stan <- mod$sample(
+              data            = sd,
+              init            = stan_init_fn,
+              chains          = 4,
+              parallel_chains = 4,
+              threads_per_chain = 2,
+              iter_warmup     = 1500,
+              iter_sampling   = 2000,
+              adapt_delta     = 0.90  
+            )
+            
+            toc <- Sys.time() - tic
+            
+            fit_stan$save_object(file = paste0(RData.dir, out.file, ".rds"))
+            
+            saveRDS(list(model.file = file,
+                         stan.input = stan.input,
+                         #jags.data = stan.input$jags.data,
+                         init_fn = stan_init_fn(),
+                         System = Sys.getenv(),
+                         Run.date = Sys.Date(),
+                         Run.time = toc),
+                    file = paste0(RData.dir, out.file, "_info.rds"))
+            
+          } 
+        }
+      }
+    }
+    
   }
 }
+
+
 
 
