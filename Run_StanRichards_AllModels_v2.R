@@ -63,7 +63,15 @@ RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 model.version <- "mod5_ZI"
 
 zi <- c(0, 1, 2) # 0, 1, or 2
+# zi = 0: No zero-inflation added
+# zi = 1: logit(psi) = alpha_0. Constant probability of structural zeros
+# zi = 2: logit(psi) = alpha_0 + alpha_1 * (kappa - mean(kappa)). Structural zeros
+# is a function of the centered expected counts.
+
 gammas <- c(0, 1, 2)  # 0, 1 or 2 (2 does not do well - tested in sensitivity)
+# gammas = 0: the gamma parameter of the Richards function is fixed at 1.0
+# gammas = 1: One gamma parameter for both sides of the Richards function
+# gammas = 2: Two independent gamma parameters for C1 and C2.
 
 file <- file.path(paste0("models//model_Richards_HSSM_", model.version, ".stan"))
 
