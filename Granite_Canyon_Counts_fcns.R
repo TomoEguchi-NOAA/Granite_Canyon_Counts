@@ -422,8 +422,8 @@ compare.stan.data <- function(old, new, tol = 1e-8) {
 
 ### Claude functions
 
-# Stan inits function. This funciton requires an object named sd, which contains
-# valid stan data to be present in the workspace. 
+# Stan inits function. This funciton requires an object named sd, n_year, and n_observer
+# in the workspace. sd is stan input data.
 stan_init_fn <- function() {
   out <- list(
     beta0_Max = rnorm(1, 7.6, 0.2),  
