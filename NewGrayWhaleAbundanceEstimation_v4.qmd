@@ -80,12 +80,13 @@ save.fig.fcn <- function(fig, file.name, replace = F,
   
 }
 
+RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 # Bring in just one outcome to get the # years:
-info.stan <- readRDS("RData//Richards_HSSM_M1a2_0gamma_mod5_ZI1_stan_info.rds")
+info.stan <- readRDS(paste0(RData.dir, "Richards_HSSM_M1a2_0gamma_mod5_ZI1_stan_info.rds"))
 # Bring in the input data for the analysis:
 all.start.year <- info.stan$jags.data$start.years
 
-out.table <- readRDS("RData//LOO_compare.rds")
+out.table <- readRDS(paste0(RData.dir, "LOO_compare.rds"))
 
 ```
 
@@ -394,10 +395,10 @@ out.table %>%
 ver <- models.comp[1, "Model"] %>% pull()
 model.name <- strsplit(ver, "_")[[1]][1]
 
-fit.stan <- readRDS(paste0("RData//Richards_HSSM_",
+fit.stan <- readRDS(paste0(RData.dir, "Richards_HSSM_",
                            ver, "_stan.rds"))
 
-info.stan <- readRDS(paste0("RData//Richards_HSSM_", 
+info.stan <- readRDS(paste0(RData.dir, "Richards_HSSM_", 
                             ver, "_stan_info.rds"))
 # Bring in the input data for the analysis:
 all.start.year <- info.stan$jags.data$start.years
@@ -406,7 +407,7 @@ all.start.year <- info.stan$jags.data$start.years
 # This is a list of length 4. They are LOOIC, Rhat, ESS.bulk and ESS.tail
 # Each item has a length equals to the number of models ran. 
 ver.idx <- which(all.model.names == model.name)
-list.convergence <- readRDS(paste0("RData//Richards_Convergence_", YEAR, ".rds"))
+list.convergence <- readRDS(paste0(RData.dir, "Richards_Convergence_", YEAR, ".rds"))
 
 # LOOIC and Pareto-k stats
 LOOIC.n <- list.convergence$LOOIC[[ver.idx]] 
