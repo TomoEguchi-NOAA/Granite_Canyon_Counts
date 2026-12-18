@@ -74,6 +74,10 @@ models <- c("M1a1_0gamma_mod5_ZI0", "M2a1_0gamma_mod5_ZI0",
             "M3a1_0gamma_mod5_ZI0", "M4a1_0gamma_mod5_ZI0",
             "M1a2_0gamma_mod5_ZI0", "M2a2_0gamma_mod5_ZI0", 
             "M3a2_0gamma_mod5_ZI0", "M4a2_0gamma_mod5_ZI0",
+            "M1a1_1gamma_mod5_ZI0", "M2a1_1gamma_mod5_ZI0", 
+            "M3a1_1gamma_mod5_ZI0", "M4a1_1gamma_mod5_ZI0",
+            "M1a2_1gamma_mod5_ZI0", "M2a2_1gamma_mod5_ZI0", 
+            "M3a2_1gamma_mod5_ZI0", "M4a2_1gamma_mod5_ZI0",
             "M1a1_0gamma_mod5_ZI1", "M2a1_0gamma_mod5_ZI1", 
             "M3a1_0gamma_mod5_ZI1", "M4a1_0gamma_mod5_ZI1",
             "M1a2_0gamma_mod5_ZI1", "M2a2_0gamma_mod5_ZI1", 
@@ -91,7 +95,7 @@ params.a2.stan <- c(params.a1.stan, "phi")
 
 diag.summary <- LOO.out <- stan.global.summary <- ppc.res <- list()
 #zi_mode <- 1
-k <- 3
+k <- 9
 
 if (!file.exists(paste0(RData.dir, "Stan_Richards_Results.rds"))){
   for (k in 1:length(models)) {
@@ -111,7 +115,7 @@ if (!file.exists(paste0(RData.dir, "Stan_Richards_Results.rds"))){
     #if (length(grep("ZI0", models[k])) == 0) zi_mode = 0
     
     stan.info <- readRDS(paste0(RData.dir, out.file, "_info.rds"))
-    stan.data <- stan.info$stan.data
+    stan.data <- stan.info$stan.input$stan.data
     #stan.data$zi_mode <- zi_mode
     
     LOO.out[[k]] <- fit_stan$loo()
