@@ -54,7 +54,7 @@ max.day <- 100
 # To run all models, keep the following three lines:
 S1.vec <- c(1, 0)
 S2.vec <- c(1, 0)
-lkhd.NB.vec <- c(1,0)
+lkhd.NB.vec <- 0 # c(1,0)
 
 # The following was needed to avoid filling up the hard drive of the laptop:
 RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
@@ -68,7 +68,7 @@ zi <- c(0, 1, 2) # 0, 1, or 2
 # zi = 2: logit(psi) = alpha_0 + alpha_1 * (kappa - mean(kappa)). Structural zeros
 # is a function of the centered expected counts.
 
-gammas <- c(0, 1, 2)  # 0, 1 or 2 (2 does not do well - tested in sensitivity)
+gammas <- c(0, 1)  # 0, 1 or 2 (2 does not do well - tested in sensitivity)
 # gammas = 0: the gamma parameter of the Richards function is fixed at 1.0
 # gammas = 1: One gamma parameter for both sides of the Richards function
 # gammas = 2: Two independent gamma parameters for C1 and C2.
@@ -128,6 +128,7 @@ for (k_zi in 1:length(zi)){
                                         raw.dir = "Data//", 
                                         max.dur = 95,
                                         double.obs.years = c(2010, 2011),
+                                        likelihood_NB = likelihood_NB,
                                         S1_by_season = S1_by_season,
                                         S2_by_season = S2_by_season,
                                         zi_mode = zi_mode,
