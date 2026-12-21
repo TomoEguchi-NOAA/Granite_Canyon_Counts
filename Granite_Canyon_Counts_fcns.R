@@ -34,6 +34,26 @@
 #                                                   (Granite_Canyon_Counts_fcns.R)
 # =============================================================================
 
+check_fit <- function(fit, sd, label) {
+  v <- fit$summary()$variable
+  n_disp <- if (sd$phi_by_era) sd$n_era else 1
+  
+  ok <- c(
+    phi    = sum(grepl("^phi\\[",        v)) == (if (sd$likelihood_NB == 1 && sd$var_fun == 0) n_disp else 0),
+    omega  = sum(grepl("^omega\\[",      v)) == (if (sd$likelihood_NB == 1 && sd$var_fun == 1) n_disp else 0),
+    gamma  = ("gamma_free[1]" %in% v)        == (sd$estimate_gamma == 1),
+    zi_a   = ("zi_a[1]"       %in% v)        == (sd$zi_mode >  0),
+    zi_b   = ("zi_b[1]"       %in% v)        == (sd$zi_mode == 2),
+    S1     = sum(grepl("^S1\\[", v)) == (if (sd$S1_by_season) n_year else 1),
+    S2     = sum(grepl("^S2\\[", v)) == (if (sd$S2_by_season) n_year else 1)
+  )
+  
+  if (!all(ok))
+    stop(label, ": settings mismatch — ", paste(names(ok)[!ok], collapse = ", "))
+  invisible(TRUE)
+}
+
+
 library(dplyr)
 library(lubridate)
 
@@ -276,16 +296,31 @@ assign_observers <- function(periods, obs.lookup, N.obs = 10) {
 # day, n, bf, vs (raw codes), watch_length (days) and obs_idx.
 # -----------------------------------------------------------------------------
 create.stan.data.direct <- function(periods, max.day = 100,
-                                    use_trend_P = 1, use_trend_Max = 1,
-                                    use_pooling_Max = 1, sd_unpooled_Max = 5,
-                                    use_plateau = 0, plateau_by_year = 0, sd_delta = 5,
-                                    anchor_mu = qlogis(0.8), anchor_sd = 0.1622,
+                                    use_trend_P = 1, 
+                                    use_trend_Max = 1,
+                                    use_pooling_Max = 1, 
+                                    sd_unpooled_Max = 5,
+                                    use_plateau = 0,
+                                    plateau_by_year = 0, 
+                                    sd_delta = 5,
+                                    anchor_mu = qlogis(0.8), 
+                                    anchor_sd = 0.1622,
                                     independent_corr = 0,
-                                    S1_by_season = 1, S2_by_season = 1,
+                                    S1_by_season = 1, 
+                                    S2_by_season = 1,
                                     likelihood_NB = 1,
-                                    gamma_fix = 1, estimate_gamma = 1, separate_gamma = 0,
-                                    gamma_prior_mu = 1.0, gamma_prior_sd = 1.0,
-                                    use_shape_dev = 0, n_period = 20, zi_mode = 1) {
+                                    gamma_fix = 1, 
+                                    estimate_gamma = 1, 
+                                    separate_gamma = 0,
+                                    gamma_prior_mu = 1.0, 
+                                    gamma_prior_sd = 1.0,
+                                    use_shape_dev = 0, 
+                                    n_period = 20, zi_mode = 1,
+                                    var_fun = 0,
+                                    omega_max = 20,
+                                    phi_by_era = 0,
+                                    n_era = 2,
+                                    era_of_year = NULL) {
   
   if (max.day %% n_period != 0) stop("max.day must be divisible by n_period")
   if (any(periods$day <= 1 | periods$day >= max.day))
@@ -364,7 +399,12 @@ create.stan.data.direct <- function(periods, max.day = 100,
     zi_mode = zi_mode,
     zi_a_mu = -3,
     zi_a_sd = 2,
-    zi_b_sd = 1
+    zi_b_sd = 1,
+    var_fun = var_fun,
+    omega_max = omega_max,
+    phi_by_era = phi_by_era,
+    n_era = n_era,
+    era_of_year = era_of_year
   )
 }
 
@@ -470,7 +510,7 @@ stan_init_fn <- function() {
     out$shape_S2 <- array(runif(1,8,12),1)
   }
   
-  if (sd$likelihood_NB == 1) out$phi = runif(1, 4, 6)
+  #if (sd$likelihood_NB == 1) out$phi = runif(1, 4, 6)
   
   if (sd$estimate_gamma) {
     k <- if (sd$separate_gamma) 2 else 1
@@ -479,6 +519,15 @@ stan_init_fn <- function() {
   
   if (sd$zi_mode > 0)  out$zi_a <- array(rnorm(1, -3, 0.3), dim = 1)
   if (sd$zi_mode == 2) out$zi_b <- array(rnorm(1,  0, 0.2), dim = 1)
+  
+  if (sd$likelihood_NB == 1) {
+    k <- if (sd$phi_by_era) sd$n_era else 1
+    if (sd$var_fun == 0) 
+      out$phi <- array(runif(k, 4.0, 6.0), 
+                       dim = k)
+    else                 
+      out$omega <- array(runif(k, 2.5, 4.5), dim = k)
+  }
   
   return(out)
 }
