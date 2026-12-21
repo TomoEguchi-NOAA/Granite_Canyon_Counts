@@ -127,7 +127,7 @@ $$ C_{1,d,y} = \left( 1 + (2\theta - 1) e^{\frac{P_y - d}{-S_{1,y}}} \right)^{-\
 
 $$ C_{2,d,y} = \left( 1 + (2\theta - 1) e^{\frac{P_y - d}{S_{2,y}}} \right)^{-\frac{1}{\theta}} $$ {#eq-C2}
 
-where $d > 0$ is the number of days since an arbitrary start date, $S_1 > 0$ and $S_2 > 0$ define the slopes of the trailing and leading edges, respectively, $P_y$ defines where the peak is relative to the range of $d$, where $\text{min}(d) < P_y < \text{max}(d)$, $N_{Min}$ is the number of whales migrating outside of a migration season ($N_{Min} = 0$), $\theta = e^{\gamma}$ is a variable that defines the width of the peak through  $\gamma$, and $N_{Max,y} >> N_{Min}$. $N_{Max,y}$ represents a scaling parameter for the curve amplitude, which may be fixed or estimated. With the condition $N_{Min} = 0$, the @eq-Richards reduces to:
+where $d > 0$ is the number of days since an arbitrary start date, $S_1 > 0$ and $S_2 > 0$ define the slopes of the trailing and leading edges, respectively, $P_y$ defines where the peak is relative to the range of $d$, where $\text{min}(d) < P_y < \text{max}(d)$, $N_{Min}$ is the number of whales migrating outside of a migration season ($N_{Min} = 0$), $\theta = e^{\gamma}$ is a variable that defines the width of the peak through $\gamma$, and $N_{Max,y} >> N_{Min}$. $N_{Max,y}$ represents a scaling parameter for the curve amplitude, which may be fixed or estimated. With the condition $N_{Min} = 0$, the @eq-Richards reduces to:
 
 $$N_{d,y} = N_{Max,y} \times (C_{1,d,y} \times C_{2,d,y})$$ {#eq-Richards-1}
 
@@ -161,7 +161,7 @@ $$ logit(p_{j, s, y}) = \alpha_{O_{j, s, y}} + \beta_{B} \times B_{j, y} + \beta
 
 Estimating both abundance ($N$) and detection probability ($p$) simultaneously from single-observer count data introduces non-identifiability. To avoid this confounding, the baseline detection probability was anchored using an informative prior. Durban et al. (2015) conducted a paired-observer study at the Granite Canyon survey site and estimated a baseline detectability of 0.80. I incorporated this prior information into the detection probability, where the observer effect was centered on a logit of 1.39 (corresponding to $p = 0.80$). This framework allowed individual observers to vary relative to one another based on the data, while anchoring the overall mean.
 
-The common likelihood for count data is the Poisson distribution. 
+The common likelihood for count data is the Poisson distribution.
 
 $$ n_{j, s, y} \sim POI(\kappa_{j, s, y})  $$ {#eq-Poisson-likelihood}
 
@@ -171,14 +171,13 @@ $$ n_{j, s, y} \sim NB(q_{j, s, y}, \phi) $$ {#eq-NB_likelihood}
 
 where $q = \theta/(\phi + \kappa)$. When $\phi \to \infty$, the Negative Binomial distribution becomes equivalent to the Poisson distribution [@bolker2008; @mccullagh1991].
 
-Finally, a zero-inflation extension was developed to characterize the excess zeros identified by the posterior predictive checks. 
+Finally, a zero-inflation extension was developed to characterize the excess zeros identified by the posterior predictive checks.
 
-$$ Pr(n_i = 0) = \psi_i + (1 - \psi_i) f(0|\kappa_i, \theta) $$
-$$ Pr(n_i = k) = (1 - \psi_i)f(k|\kappa_i,\theta), \qquad k > 0 $$
+$$ Pr(n_i = 0) = \psi_i + (1 - \psi_i) f(0|\kappa_i, \theta) $$ $$ Pr(n_i = k) = (1 - \psi_i)f(k|\kappa_i,\theta), \qquad k > 0 $$
 
 A constant probability was used as the base case.
 
-$$ \text{logit}(\psi_i) = \alpha_0 $$ 
+$$ \text{logit}(\psi_i) = \alpha_0 $$
 
 where $f$ is the likelihood function (Poisson or Negative Binomial). The possibility that the probability is a function of the expected counts ($\kappa$), rather than constant, was tested in the sensitivity analysis.
 
@@ -220,8 +219,6 @@ for (nm in names(header_labels)) {
 
 ```
 
-
-
 ```{r}
 #| echo: false
 #| message: false
@@ -257,25 +254,23 @@ In the Durban et al. analysis, the annual migration at the survey station was de
 
 The new approach was used to analyze the entire dataset from the 1967/1968 season onward, and the results were compared to the estimates reported in Lang et al. (2026). To apply the new approach to historical data, sighting data between the 1967/1968 and 2006/2007 seasons were obtained from the *ERAnalysis* package (<https://github.com/jlaake/ERAnalysis>, Laake 2012). An R script was written to convert the historical sightings data in the *ERAnalysis* package to an input object required for the new analysis. Data from the 2007/2008 to 2025/2026 seasons were extracted from raw data files using another R script. All shifts of at least 60 minutes with the Beaufort sea state of \< 5 and the visibility code of \< 5 were included in the analysis. Laake et al.’s approach was applied to the entire dataset after formatting new data from the 2007/2008 season into the input object for the *ERAnalysis* package. Because no information was available to match sightings of groups between the two stations in the 2009/2010 and 2010/2011 seasons, a correction factor, i.e., a multiplier to convert “naïve” to “corrected,” which accounted for missed groups by the primary observer, from double-observer years, was applied.
 
-The new models were fitted to the data using Stan () in the R statistical environment (ver `r version$major`.`r version$minor`), using the *cmdstanr* package (). For each model, four MCMC chains were run for 1,500 steps each as warm up, followed by 2,000 steps of sampling. The convergence of MCMC was assessed using the rank-normalized $\hat{R}$ statistic and effective sample sizes (ESS) [@vehtari_rank-normalization_2021], using the *posterior* package. Following Vehtari et al. (2021), a minimum bulk and tail ESS of 100 per chain were assumed, i.e., ESS $> 400$. For models that converged sufficiently, Pareto-k statistics were used to identify influential data points [@vehtari_practical_2017] using the *loo* (Vehtari et al. 2024) and *posterior* packages. 
+The new models were fitted to the data using Stan () in the R statistical environment (ver `r version$major`.`r version$minor`), using the *cmdstanr* package (). For each model, four MCMC chains were run for 1,500 steps each as warm up, followed by 2,000 steps of sampling. The convergence of MCMC was assessed using the rank-normalized $\hat{R}$ statistic and effective sample sizes (ESS) [@vehtari_rank-normalization_2021], using the *posterior* package. Following Vehtari et al. (2021), a minimum bulk and tail ESS of 100 per chain were assumed, i.e., ESS $> 400$. For models that converged sufficiently, Pareto-k statistics were used to identify influential data points [@vehtari_practical_2017] using the *loo* (Vehtari et al. 2024) and *posterior* packages.
 
-Model performance was compared using the LOOIC (Leave-One-Out Information Criteria) statistic via the *rstanarm* (Goodrich et al. 2025) and *loo* packages. 
+Model performance was compared using the LOOIC (Leave-One-Out Information Criteria) statistic via the *rstanarm* (Goodrich et al. 2025) and *loo* packages.
 
-Once the best model was selected, a series of sensitivity analyses were conducted. 
-(0) Replacing the fixed shape exponent $\gamma = 1$ with a prior distribution:
+Once the best model was selected, a series of sensitivity analyses were conducted. (0) Replacing the fixed shape exponent $\gamma = 1$ with a prior distribution:
 
 $$ \gamma \sim N(0, 1^2)T(-0.6, \infty) $$
 
 (1) Alternative prior mean for the shape exponent $\gamma$:
 
-$$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$
-The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards. 
+$$ \gamma \sim N(1, 1^2)T(-0.6, \infty) $$ The lower bound (-0.6) of the truncation function ($T$) corresponds to $-\text{log}2$, which is required by the Richards equation ($2e^{\gamma} - 1 \ge 0$), where $\theta = e^{\gamma}$ in @eq-Richards.
 
 (2) Alternative prior scale for the shape exponent $\gamma$:
 
 $$ \gamma \sim N(0, 2^2)T(-0.6, \infty) $$
 
-(3) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors: 
+(3) Replacing the hierarchical structure on $\text{log}_{Max,y}$ with independent diffuse priors:
 
 $$ \text{log}N_{max,y} \overset{\text{iid}}{\sim}N(7.6, 5^2), \qquad y = 1, \dots, Y $$
 
@@ -289,19 +284,15 @@ The variance ($0.1622^2$) was obtained from Durban et al. (2015).
 
 (5) No temporal trend in peak timing ($P$):
 
-$$ \beta_{1,P} \equiv 0$$ 
-$$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
+$$ \beta_{1,P} \equiv 0$$ $$ P_y \sim N(\beta_{0,P}, \sigma_P^2) $$
 
 (6) Shared non-parametric shape deviation from the Richards equation among seasons:
 
-$$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$
-where the first three terms of the right hand side of the equation are the Richards equation. 
+$$ \text{log}N_{d,y} = \text{log}N_{max,y} + \text{log}C_{1,d,y} + \text{log}C_{2, d, y} + s_{w(d)}  $$ where the first three terms of the right hand side of the equation are the Richards equation.
 
-$$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$
-where W was tested for either 20 5-day periods or 10 10-day periods over each 100-day season. 
+$$ s_w = \sigma_s \bar{s}_w, \qquad \sum_{w = 1}^W s_w = 0, \qquad \bar{s}_w \sim N(0,1), \qquad \sigma_s \sim N(0, 0.5^2)T(0,)$$ where W was tested for either 20 5-day periods or 10 10-day periods over each 100-day season.
 
 (7) Making the zero-inflation as a function of the mean counts:
-
 
 $$ \text{logit}(\psi_i) = \alpha_0 + \alpha_1(\text{log}\kappa_i - \bar{\text{log}\kappa}) $$
 
@@ -468,19 +459,19 @@ Reported.estimates <- read.csv(file = paste0("Data//Nhats_", YEAR, ".csv")) %>%
 
 ### Model Selection
 
-The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized `r R_hat` values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged. 
+The 16 models (@tbl-model-definition) were fitted to the sightings data over `r nrow(Reported.estimates)` seasons. According to the bulk and tail ESS, and rank-normalized `r R_hat` values, the MCMC converged well and exceeded the recommended minimum ESS threshold of 400 for `r sum(!is.na(out.table$dLOOIC))` models (@tbl-model-comparison). All models with the Negative Binomial likelihood converged.
 
-LOOIC indicated that M1a2 models (with and without zero-inflation) were the top two models, where the difference in LOOIC values was approximately 29. These two models were selected for sensitivity analysis to further refine selected parameters in the model. 
+LOOIC indicated that M1a2 models (with and without zero-inflation) were the top two models, where the difference in LOOIC values was approximately 29. These two models were selected for sensitivity analysis to further refine selected parameters in the model.
 
 Posterior predictive simulations indicated that the Negative Binomial likelihood predicted with year-specific $S_1$ and $S_2$ was best (TABLE). Its LOOIC value was lowest as well. Pareto-k diagnostics indicated reliable Pareto Smoothed Importance Sampling - Leave One Out (PSIS-LOO) approximation for all but one of the `r nrow()` observations. The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r ver` should be reliable.
 
 ### Sensitivity Analysis
 
-When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of the model improved, with estimated $\gamma$ to be ... Consequently, this model replaced the original M1a2 model. Subsequent sensitivity analyses on $\gamma$ (Sensitivity 2 and 3) did not change the outcome (PPC results, ELPD, Pareto-k, LOOIC, estimated abundance) substantially. Results of other sensitivity analyses here. 
+When the $\gamma$ parameter was given a distribution (Sensitivity 1), the fit of the model improved, with estimated $\gamma$ to be ... Consequently, this model replaced the original M1a2 model. Subsequent sensitivity analyses on $\gamma$ (Sensitivity 2 and 3) did not change the outcome (PPC results, ELPD, Pareto-k, LOOIC, estimated abundance) substantially. Results of other sensitivity analyses here.
 
 ### Zero-Inflated models
 
-During the PPC analysis on the M1a2-gamma model, excess zeros were found. In order to separate the structural zeros from observation stochasticity, zero-inflated models were developed and fitted to the data. 
+During the PPC analysis on the M1a2-gamma model, excess zeros were found. In order to separate the structural zeros from observation stochasticity, zero-inflated models were developed and fitted to the data.
 
 ```{r Winbugs-results, error=FALSE}
 #| echo: false
