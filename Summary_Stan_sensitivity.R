@@ -1,6 +1,6 @@
 # Summarizes the sensitivity analysis using Stan (Stan_sensitiviy.R)
 
-
+# Use Stan_sensitivity.R instead. 
 
 #  0. Parity to Jags. (sen0)
 #  1. use_pooling_Max = 0 — removes hierarchical shrinkage on the season levels

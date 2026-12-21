@@ -47,7 +47,7 @@ calculate_gap_metrics <- function(full_draws, gap_draws) {
 }
 
 
-best.model.name <- "M1a2_1gamma_mod5_ZI2_ShpaeDev1"
+best.model.name <- "M1a2_1gamma_mod5_ZI2_ShapeDev1"
 stan.info <- readRDS(paste0("RData//Richards_HSSM_",
                             best.model.name, "_stan_info.rds"))
 
