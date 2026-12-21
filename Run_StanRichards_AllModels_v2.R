@@ -34,6 +34,8 @@ source("Granite_Canyon_Counts_fcns.R")
 
 # Create data input for JAGS - this will have to be changed later:
 # Minimum length of observation periods in minutes
+# This was changed in December 2026. Now stan input is created 
+# without using Jags input
 min.dur <- 60 #10 #85 #
 Run.date <- Sys.Date()
 
