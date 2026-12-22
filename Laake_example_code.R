@@ -472,10 +472,15 @@ data(gamma.pod)
 # lnvc=log(1+abundance.vc.hi$vc/outer(abundance.estimates.hi$Nhat,
 #                                     abundance.estimates.hi$Nhat,"*"))
 # write.table(lnvc,"vc_hi.txt")
-
+# 
+# abundance.vc.list <- list(vc = abundance.vc, vc.hi = abundance.vc.hi, vc.lo = abundance.vc.lo)
+# 
+#saveRDS(abundance.vc.list, "RData/abundance_vc.rds")
 ## End(Not run)
 ## 
 
+abundance.vc.list <- readRDS("RData//abundance_vc.rds")
+abundance.vc <- abundance.vc.list$vc
 # Plot for each year average observed pod size and previously used corrected pod size 
 data(gsS)
 #pdf("PodsizeComparisons.pdf")
