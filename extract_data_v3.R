@@ -29,8 +29,8 @@ if (!dir.exists(out.dir)) dir.create(out.dir)
 #2026 #2008 #10 #Enter the year of the data files
 #
 
-#all.years <- c(2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026) 
-all.years <- c(2008)
+all.years <- c(2008, 2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026) 
+#all.years <- c(2008)
 
 for ( y in all.years) check_files(y)
 
