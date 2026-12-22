@@ -8,23 +8,26 @@ library(abind)
 library(R2WinBUGS)
 library(tidyverse)
 
-## check to see if observer IDs are correct:
-source("check_observers.R")
-check_observers("RData/V3_Dec2026", 
-                years = c(2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026),
-                min.dur = 60, version = "v3", 
-                obs.list.file = "Data/ObserverList2026.csv")
+source("Granite_Canyon_Counts_fcns.R")
 
-source("observers_by_season.R")
-r <- observers_by_season(c(2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026),
-                         in.dir = "Data/", obs.list.file = "Data/ObserverList2025.csv")
-r$summary    # every observer and season: watches, days, first and last day
+## check to see if observer IDs are correct:
+# source("observers_by_season.R")
+# r <- observers_by_season(c(2008, 2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026),
+#                          in.dir = "Data/", 
+#                          obs.list.file = "Data/ObserverList2026.csv")
+# #r$summary    # every observer and season: watches, days, first and last day
+# 
+# source("check_observers.R")
+# check_observers("RData/V3_Dec2026", 
+#                 years = c(2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026),
+#                 min.dur = 60, version = "v3", 
+#                 obs.list.file = "Data/ObserverList2026.csv")
+
 ## Observer check end
 
 WinBUGS.dir <- paste0(Sys.getenv("HOME"), "/WinBUGS14")
 
 #source("GrayWhaleAbundace_fcns.R")
-source("Granite_Canyon_Counts_fcns.R")
 
 # data.dir refers to the output directory of Extract_Data_All_v2.Rmd
 # years in this function refers to the years for which raw data were available
