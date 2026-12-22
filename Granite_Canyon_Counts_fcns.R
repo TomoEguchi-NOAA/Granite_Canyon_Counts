@@ -1,5 +1,252 @@
 
 # define some functions
+
+# check_files(): scans the edited files of one season for patterns that
+# can give two effort periods the same key in the Laake tables:
+#   1. a V line listed just before a P line with the same time, and
+#   1b. any line whose time is earlier than the line before it
+#      (both handled by get.shift() since 2026-12-21, but worth correcting)
+#   2. the same survey date in two files, written differently
+#      (e.g., "2/16/2024" in one file and "02/16/2024" in another); the loop in
+#      extract_data_v3.R treats them as two different days, both as primary.
+# Needs get.data() from Granite_Canyon_Counts_fcns.R.
+check_files <- function(YEAR, in.dir = "Data/") {
+  FILES <- if (YEAR %in% c(2008, 2023))
+    list.files(paste0(in.dir, YEAR, "/"), pattern = "EditedGW") else
+      list.files(paste0(in.dir, YEAR, "/"))
+  out <- list()
+  for (ff in seq_along(FILES)) {
+    d <- suppressMessages(get.data(in.dir, YEAR, FILES = FILES, ff = ff))
+    p <- which(d$V2 == "P")
+    v.before.p <- p[p > 1 & d$V2[pmax(p - 1, 1)] == "V" & d$V4[pmax(p - 1, 1)] == d$V4[p]]
+    back <- which(diff(d$begin) < 0) + 1   # line earlier in time than the line before it
+    out[[ff]] <- data.frame(file = FILES[ff],
+                            date.text = unique(d$V3),
+                            date = as.Date(unique(d$V3), format = "%m/%d/%Y"),
+                            V.before.P = if (length(v.before.p))
+                              paste(d$V1[v.before.p - 1], d$V4[v.before.p], collapse = "; ") else "",
+                            time.goes.back = if (length(back))
+                              paste0(d$V1[back - 1], " ", d$V2[back - 1], " ", d$V4[back - 1], " > ",
+                                     d$V1[back], " ", d$V2[back], " ", d$V4[back], collapse = "; ") else "")
+  }
+  out <- do.call(rbind, out)
+  same.date <- out$date %in% out$date[duplicated(out$date)]
+  same.date.diff.text <- same.date & ave(out$date.text, out$date,
+                                         FUN = function(x) length(unique(x))) > 1
+  cat("Season", YEAR, ":", length(FILES), "files\n")
+  if (any(out$V.before.P != "")) {
+    cat("\nV line just before a P line at the same time (line number and time of the V line):\n")
+    print(out[out$V.before.P != "", c("file", "date.text", "V.before.P")], row.names = FALSE)
+  }
+  if (any(out$time.goes.back != "")) {
+    cat("\nLines earlier in time than the line before them (previous line > this line):\n")
+    print(out[out$time.goes.back != "", c("file", "date.text", "time.goes.back")], row.names = FALSE)
+  }
+  if (any(same.date.diff.text)) {
+    cat("\nSame date written differently in different files (read as separate days):\n")
+    print(out[same.date.diff.text, c("file", "date.text")], row.names = FALSE)
+  }
+  if (any(same.date & !same.date.diff.text)) {
+    cat("\nSame date in more than one file (read as two stations):\n")
+    print(out[same.date & !same.date.diff.text, c("file", "date.text")], row.names = FALSE)
+  }
+  if (!any(out$V.before.P != "") && !any(out$time.goes.back != "") && !any(same.date))
+    cat("No problems found.\n")
+  invisible(out)
+}
+
+
+# check_observers(): looks for observer-identification errors in the extracted
+# data (Final_Data in out_<year>_min<dur>_Tomo_<version>.rds), using an observer
+# list such as Data/ObserverList2025.csv. For each set of initials it gives the
+# number of watches per season and flags:
+#   not.in.list - initials in the data but not in the list (data2WinBUGS_input()
+#                 would add them as a new observer)
+#   rare        - fewer than `rare` watches in all seasons combined
+#   swap.of     - initials with the same letters in a different order
+#                 (e.g., DXB and DBX), a common typing error
+#   one.off     - initials that differ in one letter from an observer with
+#                 many more watches (shown only for rare initials)
+# The likeliest typos are rare initials with a swap.of or one.off partner.
+check_observers <- function(data.dir, years, min.dur, version = "v3",
+                            obs.list.file = "Data/ObserverList2025.csv", rare = 5) {
+  obs.list <- read.csv(obs.list.file)
+  fd <- do.call(rbind, lapply(years, function(y) {
+    d <- readRDS(paste0(data.dir, "/out_", y, "_min", min.dur, "_Tomo_", version, ".rds"))$Final_Data
+    data.frame(season = paste0(y - 1, "/", y), obs = d$obs, station = d$station)
+  }))
+  tab <- as.data.frame.matrix(table(fd$obs, fd$season))
+  out <- data.frame(obs = rownames(tab), total = rowSums(tab), tab, check.names = FALSE,
+                    row.names = NULL)
+  out$ID <- obs.list$ID[match(out$obs, obs.list$obs)]
+  out$not.in.list <- is.na(out$ID)
+  out$rare <- out$total < rare
+  
+  sorted <- function(x) sapply(strsplit(x, ""), function(s) paste(sort(s), collapse = ""))
+  all.ini <- unique(c(obs.list$obs[obs.list$obs != "No obs"], out$obs))
+  out$swap.of <- sapply(out$obs, function(o) {
+    p <- all.ini[sorted(all.ini) == sorted(o) & all.ini != o]
+    paste(p, collapse = "/")
+  })
+  n.of <- function(o) ifelse(o %in% out$obs, out$total[match(o, out$obs)], 0)
+  out$one.off <- sapply(seq_len(nrow(out)), function(i) {
+    o <- out$obs[i]
+    if (!out$rare[i] || nchar(o) != 3) return("")
+    p <- all.ini[nchar(all.ini) == 3 & all.ini != o &
+                   sapply(all.ini, function(a) sum(strsplit(a, "")[[1]] != strsplit(o, "")[[1]]) == 1)]
+    p <- p[n.of(p) >= 5 * max(out$total[i], 1)]
+    paste(p, collapse = "/")
+  })
+  out <- out[order(-out$not.in.list, -(out$rare & (out$swap.of != "" | out$one.off != "")),
+                   out$total), c("obs", "ID", "total", unique(fd$season),
+                                 "not.in.list", "rare", "swap.of", "one.off")]
+  
+  flag <- out$not.in.list | (out$rare & (out$swap.of != "" | out$one.off != "")) | out$swap.of != ""
+  cat(nrow(out), "sets of initials in", length(years), "seasons;",
+      sum(out$not.in.list), "not in", basename(obs.list.file), ";",
+      sum(out$rare), "with fewer than", rare, "watches\n")
+  if (any(flag)) {
+    cat("\nWorth checking:\n")
+    print(out[flag, ], row.names = FALSE)
+  } else cat("Nothing to check.\n")
+  unused <- setdiff(obs.list$obs[obs.list$ID > 36], out$obs)
+  if (length(unused))
+    cat("\nIn the list (ID > 36) but not in these seasons:", paste(unused, collapse = ", "),
+        "\n(fine if they observed only in seasons not included here)\n")
+  invisible(out)
+}
+
+
+# observers_by_season(): lists every observer in the raw edited files of each
+# season, with the number of watches (shifts) and days they were on the P lines,
+# and flags initials that look like typos. Observers stay on the team for at
+# least a week, so initials seen on only one or two days are suspect.
+#
+# Watches are counted from the P lines: an observer is on a watch when listed
+# on its P line, in either position. Two P lines in the same 90-min block
+# (07:30-09:00, 09:00-10:30, ...) on one day, e.g., a restart after a short
+# break, count as one watch.
+#
+# Also checks the S lines: initials on a sighting that are not the team on the
+# P line before it (e.g., a P line saying KAF while the sightings say KXD).
+# A sighting in the first few minutes of a watch by the previous team is
+# normal; repeated mismatches through a watch point to a wrong P line.
+#
+# Needs get.data() (and its helpers) from Granite_Canyon_Counts_fcns.R.
+#
+# Returns (invisibly) a list:
+#   summary    - one row per season and initials
+#   mismatch   - per watch, sightings whose observers differ from the P line
+#   suspects   - rows of summary flagged as possible typos
+observers_by_season <- function(years, in.dir = "Data/", min.days = 3,
+                                obs.list.file = NULL) {
+  hr <- function(x) hour(hms(x)) + minute(hms(x))/60 + second(hms(x))/3600
+  rows <- list(); mism <- list()
+  
+  for (YEAR in years) {
+    FILES <- if (YEAR %in% c(2008, 2023))
+      list.files(paste0(in.dir, YEAR, "/"), pattern = "EditedGW") else
+        list.files(paste0(in.dir, YEAR, "/"))
+    season <- paste0(YEAR - 1, "/", YEAR)
+    
+    for (ff in seq_along(FILES)) {
+      d <- suppressMessages(get.data(in.dir, YEAR, FILES = FILES, ff = ff))
+      d$hr <- hr(d$V4)
+      
+      # watches from the P lines
+      p <- d[d$V2 == "P", ]
+      if (nrow(p) > 0) {
+        block <- floor((p$hr - 7.5) / 1.5)
+        rows[[length(rows) + 1]] <- data.frame(
+          season = season, file = FILES[ff], date = p$V3, block = block,
+          obs = toupper(trimws(c(p$V5, p$V6))),
+          position = rep(c("first", "second"), each = nrow(p)))
+      }
+      
+      # S lines against the current P line
+      team <- NA_character_; team.line <- NA
+      for (r in seq_len(nrow(d))) {
+        if (d$V2[r] == "P") {
+          team <- toupper(trimws(c(d$V5[r], d$V6[r]))); team.line <- d$V1[r]
+        } else if (d$V2[r] == "S" && !all(is.na(team))) {
+          s.obs <- toupper(trimws(c(d$V10[r], d$V11[r])))
+          s.obs <- s.obs[!is.na(s.obs) & s.obs != ""]
+          if (length(s.obs) && !all(s.obs %in% team))
+            mism[[length(mism) + 1]] <- data.frame(
+              season = season, file = FILES[ff], line = d$V1[r], time = d$V4[r],
+              P.line = team.line, P.team = paste(team, collapse = "/"),
+              S.observers = paste(s.obs, collapse = "/"))
+        }
+      }
+    }
+  }
+  
+  w <- do.call(rbind, rows)
+  w <- w[!is.na(w$obs) & w$obs != "" & w$obs != "N", ]
+  w <- w[!duplicated(w[, c("season", "date", "block", "obs")]), ]   # one watch per block
+  w$date.d <- as.Date(w$date, format = "%m/%d/%Y")
+  
+  summ <- do.call(rbind, lapply(split(w, list(w$season, w$obs), drop = TRUE), function(x)
+    data.frame(season = x$season[1], obs = x$obs[1],
+               watches = nrow(x),
+               days = length(unique(x$date.d)),
+               first.day = min(x$date.d), last.day = max(x$date.d),
+               as.first = sum(x$position == "first"), as.second = sum(x$position == "second"),
+               files = paste(head(unique(x$file), 3), collapse = ", "))))
+  
+  # how many S lines each set of initials signed (first position) in each season
+  mm <- if (length(mism)) do.call(rbind, mism) else
+    data.frame(season = character(0), file = character(0), line = character(0),
+               time = character(0), P.line = character(0), P.team = character(0),
+               S.observers = character(0))
+  
+  # flags
+  summ$few.days <- summ$days < min.days
+  all.ini <- unique(summ$obs)
+  sorted <- function(x) sapply(strsplit(x, ""), function(s) paste(sort(s), collapse = ""))
+  summ$swap.of <- sapply(summ$obs, function(o)
+    paste(setdiff(all.ini[sorted(all.ini) == sorted(o)], o), collapse = "/"))
+  tot <- tapply(summ$watches, summ$obs, sum)
+  summ$one.off <- sapply(summ$obs, function(o) {
+    if (nchar(o) != 3) return("")
+    p <- all.ini[nchar(all.ini) == 3 & all.ini != o &
+                   sapply(all.ini, function(a) sum(strsplit(a, "")[[1]] != strsplit(o, "")[[1]]) == 1)]
+    paste(p[tot[p] >= 5 * tot[o]], collapse = "/")
+  })
+  if (!is.null(obs.list.file)) {
+    ol <- read.csv(obs.list.file)
+    summ$in.list <- summ$obs %in% ol$obs
+  }
+  summ <- summ[order(summ$season, -summ$few.days, summ$watches), ]
+  rownames(summ) <- NULL
+  
+  sus <- summ[summ$few.days | summ$swap.of != "" | summ$one.off != "" |
+                (if (!is.null(summ$in.list)) !summ$in.list else FALSE), ]
+  
+  cat(nrow(summ), "observer-seasons in", length(years), "season(s);",
+      sum(summ$few.days), "on fewer than", min.days, "days\n")
+  if (nrow(sus)) {
+    cat("\nPossible typos (few days, or initials close to another observer's):\n")
+    print(sus[, setdiff(names(sus), "files")], row.names = FALSE)
+  }
+  # one row per watch and sighting team, instead of one per sighting line
+  if (nrow(mm)) {
+    mm <- do.call(rbind, lapply(split(mm, list(mm$season, mm$file, mm$P.line, mm$S.observers),
+                                      drop = TRUE), function(x)
+                                        data.frame(season = x$season[1], file = x$file[1], P.line = x$P.line[1],
+                                                   P.team = x$P.team[1], S.observers = x$S.observers[1],
+                                                   n.sightings = nrow(x), first.time = min(x$time), last.time = max(x$time),
+                                                   S.lines = paste(range(as.numeric(x$line)), collapse = "-"))))
+    mm <- mm[order(mm$season, mm$file, as.numeric(mm$P.line)), ]
+    rownames(mm) <- NULL
+    cat("\nSightings whose observers are not the team on the P line before them",
+        "\n(one or two right after a team change are normal; many through a watch",
+        "\nsuggest the P line is wrong):\n")
+    print(mm, row.names = FALSE)
+  }
+  invisible(list(summary = summ, mismatch = mm, suspects = sus))
+}
+
 ### Claude created some functions to make Stan input from data:
 # =============================================================================
 # Stan_input_direct.R
@@ -2114,7 +2361,14 @@ WinBUGSinputSince2006toJagsInput <- function(min.dur,
 # secondary observations. So, time has to be assigned to secondary
 # CHANGED 2026-12-21: version = "v2" or "v3" picks out_<year>_min<dur>_Tomo_<version>.rds
 # (extract_data_v3.R saves "_Tomo_v3.rds").
-data2WinBUGS_input <- function(data.dir, years, min.dur, version = "v2"){
+# CHANGED 2026-12-22: the observer list is rebuilt on every run instead of
+# reading ObserverList<year>.csv and appending to it. IDs 1-36 come from
+# durban.obs.file and must not change, because Durban's 2006/07 and 2007/08
+# data use them (36 = "No obs"); every other set of initials in the seasons
+# being run gets an ID from 37 up, in alphabetical order. The list is returned
+# as obs.list (and is saved with the WinBUGS results); no file is written.
+data2WinBUGS_input <- function(data.dir, years, min.dur, version = "v2",
+                               durban.obs.file = "Data//ObserverList2025.csv"){
   
   library(abind)
   library(tidyverse)
@@ -2233,33 +2487,24 @@ data2WinBUGS_input <- function(data.dir, years, min.dur, version = "v2"){
               array(NA, dim = c(max(periods) - nrow(data.0$bf), 2)))%>%
     labelled::remove_attributes("dimnames")
   
-  # A new observer list is created as new data are added. The new observer list
-  # is saved in the Data directory. The list from the previous year is updated
-  # Use the create.observer.list function instead. 
-
-  # Until I get raw data files for 2006/2007 and 2007/2008, I can't use the new
-  # function create.obserer.list...   
-
-  obs.list <- read.csv(file = paste0("Data//ObserverList", years[length(years)-1], ".csv"))
+  # REBUILT 2026-12-22: observer list for this run.
+  # Durban's observers (IDs 1-35) and "No obs" (36) are fixed, because the
+  # 2006/07 and 2007/08 seasons come from Durban's formatted data with these
+  # codes already in them.
+  durban <- read.csv(durban.obs.file, stringsAsFactors = FALSE)
+  durban <- durban[durban$ID <= 36, c("obs", "ID")]
+  if (!identical(sort(durban$ID), 1:36) || durban$obs[durban$ID == 36] != "No obs" ||
+      any(duplicated(durban$obs)))
+    stop(durban.obs.file, " must give IDs 1-36 once each, with 36 = \"No obs\", ",
+         "and no initials twice.")
+  if (max(data.0$obs[,,1:2], na.rm = TRUE) > 36)
+    stop("Durban's 2006/07 and 2007/08 data use observer codes above 36.")
   
-  # FIXED 2026-12-21: new observers are now looked for in every season's
-  # Final_Data, not only the last season's Complete_Data, so an observer who
-  # only appears in an earlier season no longer gets an NA observer ID. And
-  # with no new observers, seq(max + 1, max + 0) gave two IDs for zero
-  # observers and stopped with an error; now nothing is added.
-  if (any(duplicated(obs.list$obs)))
-    stop("Data//ObserverList", years[length(years)-1], ".csv lists some initials twice: ",
-         paste(unique(obs.list$obs[duplicated(obs.list$obs)]), collapse = ", "))
-  obs.new <- unique(unlist(lapply(all.Final_Data, function(x) x$obs)))
-  new.obs <- obs.new[!c(obs.new %in% obs.list$obs)]
-  if (length(new.obs) > 0)
-    obs.list <- rbind(obs.list,
-                      data.frame(obs = new.obs,
-                                 ID = seq(max(obs.list$ID) + 1,
-                                          max(obs.list$ID) + length(new.obs))))
-
-  write.csv(obs.list, file = paste0("Data//ObserverList", max(years), ".csv"),
-            row.names = FALSE)
+  # every other set of initials in the seasons being run, IDs from 37 up
+  obs.new <- sort(unique(unlist(lapply(all.Final_Data, function(x) as.character(x$obs)))))
+  new.obs <- setdiff(obs.new, durban$obs)
+  obs.list <- rbind(durban,
+                    data.frame(obs = new.obs, ID = 36 + seq_along(new.obs)))
   
   obs <- data.0$obs[,,1:2]
   
@@ -2500,7 +2745,7 @@ data2WinBUGS_input <- function(data.dir, years, min.dur, version = "v2"){
     miss <- (is.na(obs[j, , k]) | is.na(n[j, , k])) & u[j, , k] == 1
     if (any(miss))
       stop(seasons[k], ": ", sum(miss), " watch(es) without an observer ID or count. ",
-           "Check that every observer in Final_Data is in the observer list.")
+           "Check the observer initials in Final_Data.")
   }
   
   BUGS.data <- list(n = n[1:max(periods[1:x]),,1:x],
@@ -2564,7 +2809,8 @@ data2WinBUGS_input <- function(data.dir, years, min.dur, version = "v2"){
                           all.years = all.years,
                           seasons = seasons,
                           min.dur = min.dur,
-                          Final_Data = all.Final_Data))  
+                          Final_Data = all.Final_Data,
+                          obs.list = obs.list))   # ADDED 2026-12-22: IDs used in this run
 }
 
 # Create Jags input for Laake's data.
