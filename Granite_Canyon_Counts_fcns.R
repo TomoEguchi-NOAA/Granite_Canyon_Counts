@@ -121,7 +121,7 @@ laake_watch_periods <- function(min.dur, data.path = "Data", cache.dir = NULL) {
 # -----------------------------------------------------------------------------
 read_new_outputs <- function(years, min.dur, data.dir, raw = FALSE,
                              raw.dir = "Data/", max.dur = 95,
-                             double.obs.years = c(2010, 2011)) {
+                             double.obs.years = c(2010, 2011), version = "v2") {
   if (raw) {
     out <- lapply(years, extract_year_raw, in.dir = raw.dir,
                   min.dur = min.dur, max.dur = max.dur,
@@ -130,7 +130,7 @@ read_new_outputs <- function(years, min.dur, data.dir, raw = FALSE,
     return(out)
   }
   out <- lapply(years, function(x)
-    readRDS(file.path(data.dir, paste0("out_", x, "_min", min.dur, "_Tomo_v2.rds"))))
+    readRDS(file.path(data.dir, paste0("out_", x, "_min", min.dur, "_Tomo_", version, ".rds"))))
   names(out) <- years
   out
 }
@@ -418,11 +418,12 @@ create.stan.data.direct <- function(periods, max.day = 100,
 make.stan.input <- function(min.dur, years, data.dir = NULL, laake.data.path = "Data",
                             max.day = 100, N.obs = 10, laake.cache.dir = "RData",
                             raw = FALSE, raw.dir = "Data/", max.dur = 95,
-                            double.obs.years = c(2010, 2011), ...) {
+                            double.obs.years = c(2010, 2011), version = "v2", ...) {
   
+  # version = "v3" reads the _Tomo_v3.rds files saved by extract_data_v3.R
   out.v2  <- read_new_outputs(years, min.dur, data.dir, raw = raw,
                               raw.dir = raw.dir, max.dur = max.dur,
-                              double.obs.years = double.obs.years)
+                              double.obs.years = double.obs.years, version = version)
   periods <- bind_rows(laake_watch_periods(min.dur, laake.data.path, laake.cache.dir),
                        new_watch_periods(out.v2, years))
   
@@ -2111,7 +2112,9 @@ WinBUGSinputSince2006toJagsInput <- function(min.dur,
 # FOUND ERROR IN OUTPUT DATA WHERE SECONDARY OBSERVATIONS ARE ALL ZEROS 2024-12-12 -> This has been fixed.
 # WinBUGS code does not allow differing watch lengths between primary and 
 # secondary observations. So, time has to be assigned to secondary
-data2WinBUGS_input <- function(data.dir, years, min.dur){
+# CHANGED 2026-12-21: version = "v2" or "v3" picks out_<year>_min<dur>_Tomo_<version>.rds
+# (extract_data_v3.R saves "_Tomo_v3.rds").
+data2WinBUGS_input <- function(data.dir, years, min.dur, version = "v2"){
   
   library(abind)
   library(tidyverse)
@@ -2133,9 +2136,16 @@ data2WinBUGS_input <- function(data.dir, years, min.dur){
   out.v2 <- lapply(years, 
                    FUN = function(x) readRDS(paste0(data.dir, "//out_", x,
                                                     "_min", min.dur, 
-                                                    "_Tomo_v2.rds")))
+                                                    "_Tomo_", version, ".rds")))
   
   all.Final_Data <- lapply(out.v2, FUN = function(x) x$Final_Data) 
+  
+  # ADDED 2026-12-21: day 90 is the end anchor of the model (time.com[1:90]),
+  # so a watch after day 90 (1 March in most years) would index past the end.
+  late <- sapply(all.Final_Data, function(x) any(floor(x$begin) > 90))
+  if (any(late))
+    stop("Watches after day 90 in ", paste(years[late], collapse = ", "),
+         "; the WinBUGS model only covers days 1-90.")
   
   begin.primary <- lapply(out.v2, FUN = function(x){
     begin <- x$Final_Data %>%
@@ -2232,12 +2242,21 @@ data2WinBUGS_input <- function(data.dir, years, min.dur){
 
   obs.list <- read.csv(file = paste0("Data//ObserverList", years[length(years)-1], ".csv"))
   
-  obs.new <- unique(out.v2[[length(years)]]$Complete_Data$obs)
+  # FIXED 2026-12-21: new observers are now looked for in every season's
+  # Final_Data, not only the last season's Complete_Data, so an observer who
+  # only appears in an earlier season no longer gets an NA observer ID. And
+  # with no new observers, seq(max + 1, max + 0) gave two IDs for zero
+  # observers and stopped with an error; now nothing is added.
+  if (any(duplicated(obs.list$obs)))
+    stop("Data//ObserverList", years[length(years)-1], ".csv lists some initials twice: ",
+         paste(unique(obs.list$obs[duplicated(obs.list$obs)]), collapse = ", "))
+  obs.new <- unique(unlist(lapply(all.Final_Data, function(x) x$obs)))
   new.obs <- obs.new[!c(obs.new %in% obs.list$obs)]
-  obs.list <- rbind(obs.list,
-                    data.frame(obs = new.obs,
-                               ID = seq(max(obs.list$ID) + 1,
-                                        max(obs.list$ID) + length(new.obs))))
+  if (length(new.obs) > 0)
+    obs.list <- rbind(obs.list,
+                      data.frame(obs = new.obs,
+                                 ID = seq(max(obs.list$ID) + 1,
+                                          max(obs.list$ID) + length(new.obs))))
 
   write.csv(obs.list, file = paste0("Data//ObserverList", max(years), ".csv"),
             row.names = FALSE)
@@ -2274,8 +2293,12 @@ data2WinBUGS_input <- function(data.dir, years, min.dur){
                  dim(Final_Data_k %>% 
                        filter(f_station == levels(Final_Data_k$f_station)[2]))[1])
     
-    n.k <- u.k <- obs.k <- array(data = 0, dim = c(max(n.rows), 2, 1))
-    obs.k <- array(data = 36, dim = c(max(n.rows), 2, 1))
+    # CHANGED 2026-12-21: rows for the primary watches only. Secondary watches
+    # are placed on primary rows (idx.S), so more rows were never used, and when
+    # a season had more secondary than primary watches (more than any earlier
+    # season's primary), the padding below failed.
+    n.k <- u.k <- obs.k <- array(data = 0, dim = c(n.rows[1], 2, 1))
+    obs.k <- array(data = 36, dim = c(n.rows[1], 2, 1))
 
     Final_Data_k %>% 
       filter(f_station == "P") %>% 
@@ -2296,11 +2319,13 @@ data2WinBUGS_input <- function(data.dir, years, min.dur){
       
       # Find where the secondary observations need to be placed
       # Index for the closest time between primary and secondary
-      idx.S <- lapply(data_S$begin, FUN = function(x){
-        d.begin <- abs(data_P$begin - x) 
-        which(min(d.begin) == d.begin)
-        
-      }) %>% unlist()
+      # FIXED 2026-12-21: which.min() instead of which(min == ...). When a
+      # secondary watch began exactly halfway between two primary watches,
+      # which() returned two rows, so idx.S got longer than data_S and every
+      # later secondary watch was placed on the wrong primary watch.
+      idx.S <- sapply(data_S$begin, FUN = function(x){
+        which.min(abs(data_P$begin - x))
+      })
       
       # Closest differences between the primary and secondary
       dif.S <- lapply(data_S$begin, FUN = function(x){
@@ -2312,6 +2337,13 @@ data2WinBUGS_input <- function(data.dir, years, min.dur){
       # secondary observation because there is no matching primary observation
       data_S <- data_S[dif.S < 0.02083,]
       idx.S <- idx.S[dif.S < 0.02083]
+      
+      # ADDED 2026-12-21: two secondary watches matched to the same primary
+      # watch would overwrite each other, and the first one's count is lost.
+      if (any(duplicated(idx.S)))
+        warning(seasons[k + 2], ": two secondary watches match the same primary watch at ",
+                paste(round(data_P$begin[unique(idx.S[duplicated(idx.S)])], 4), collapse = ", "),
+                " (days since 30 Nov); only the later one is kept.")
       
       #obs.P <- obs.year[Final_Data_k$f_station == "P", "ID"]
       
@@ -2460,6 +2492,15 @@ data2WinBUGS_input <- function(data.dir, years, min.dur){
   
   for(i in 1:length(periods)){
     Watch.Length[(periods[i]+1):(periods[i]+2),i] <- 1
+  }
+  
+  # ADDED 2026-12-21: every watch with an observer (u = 1) needs an observer ID.
+  for (k in 1:x){
+    j <- 1:periods[k]
+    miss <- (is.na(obs[j, , k]) | is.na(n[j, , k])) & u[j, , k] == 1
+    if (any(miss))
+      stop(seasons[k], ": ", sum(miss), " watch(es) without an observer ID or count. ",
+           "Check that every observer in Final_Data is in the observer list.")
   }
   
   BUGS.data <- list(n = n[1:max(periods[1:x]),,1:x],
@@ -4033,9 +4074,11 @@ get.data <- function(in.dir, YEAR, FILES, ff){
   first.3 <- str_sub(all.lines[1], start = 1, end = 3)
   
   # FIXED 2026-12-09: is.character() is always TRUE, so the first line was
-  # always dropped, even when it was a data line. Drop it only when it does
-  # not start with a line number (e.g., a "#Edited" header).
-  if (is.na(suppressWarnings(as.numeric(first.3))))
+  # always dropped, even when it was a data line.
+  # FIXED 2026-12-21: drop it only when it is not a data record, i.e. a line
+  # number followed by an event code (e.g., "001 B"). Checking for a leading
+  # number alone kept headers that start with one (e.g., "2026 edited").
+  if (!grepl("^\\s*\\d+\\s+[BPVSEC]\\b", all.lines[1]))
     all.lines <- all.lines[2:length(all.lines)]
   
   # look at all event code
@@ -4074,7 +4117,18 @@ get.data <- function(in.dir, YEAR, FILES, ff){
     data$V4 <- new.time
   }
   
-  data <- data[!is.na(as.numeric(data$V1)),]
+  # FIXED 2026-12-21: lines whose first field is not a line number (e.g., the
+  # rest of a long comment that wrapped onto a new line) are dropped here on
+  # purpose. as.numeric() warns about them, and with options(warn = 2) that
+  # warning stopped the run. Now the conversion is quiet and the dropped lines
+  # are listed in a message instead.
+  line.num <- suppressWarnings(as.numeric(data$V1))
+  if (any(is.na(line.num)))
+    message(input.file.name, ": dropped ", sum(is.na(line.num)),
+            " line(s) without a line number: ",
+            paste(head(paste(data$V1[is.na(line.num)], data$V2[is.na(line.num)]), 3),
+                  collapse = " | "))
+  data <- data[!is.na(line.num),]
   
   Starts <- which(data$V2=="B") #Find all start times
   Ends <- which(data$V2=="E") #Find all end times
@@ -4311,6 +4365,12 @@ get.shift <- function(YEAR, data, i){
   data.shift <- data %>% filter(begin >= Begin & 
                                   begin <= End)
   
+  # ADDED 2026-12-21: every line in the watch gets the watch number of its P
+  # line. A line with the same time as the P line but listed before it (e.g.,
+  # "V 12:00:00" then "P 12:00:00") kept the previous watch's number, so its
+  # segment got the same effort key as a segment of the previous watch.
+  data.shift$shift <- data$shift[shifts.begin[i]]
+  
   # Remove those that were moving north:
   # Changed V14 != "North" to tolower(V14) != "north" because of entries using
   # uppercase "NORTH" in 2015 (file 11), which was not filtered out correctly in V2. 
@@ -4546,6 +4606,10 @@ get.shift <- function(YEAR, data, i){
   vis.num[last(idx.V):length(key.num)] <- last(vis)
   
   data.shift$key <- key.num
+  # ADDED 2026-12-21: Beaufort and visibility of each segment, from the V line
+  # that starts it (used for the effort table below)
+  data.shift$bft.seg <- bft.num
+  data.shift$vis.seg <- vis.num
   data.shift$effort <- NA
   data.shift$start <- NA
   data.shift$end <- NA
@@ -4575,6 +4639,25 @@ get.shift <- function(YEAR, data, i){
     data.shift$time[data.shift$key == k] <- tmp.1 + (tmp.2-tmp.1)/2
   }
   
+  # ADDED 2026-12-21: segment 0, from the P line to the first V line of the
+  # watch. It exists when the P line is not followed right away by a V line,
+  # and the loop above gave it no effort (unless the watch had no V line at
+  # all). Its Beaufort and visibility come from the last V line before it.
+  if (any(data.shift$key == 0)){
+    tmp.1 <- data.shift$begin[data.shift$key == 0][1]
+    tmp.2 <- if (max(key.num) > 0) data.shift$begin[data.shift$key == 1][1] else
+      data.shift$begin[nrow(data.shift)]
+    data.shift$effort[data.shift$key == 0] <- tmp.2 - tmp.1
+    data.shift$start[data.shift$key == 0] <- tmp.1
+    data.shift$end[data.shift$key == 0] <- tmp.2
+    data.shift$time[data.shift$key == 0] <- tmp.1 + (tmp.2 - tmp.1)/2
+    prev.V <- which(data$V2 == "V" & data$begin <= tmp.1)
+    if (length(prev.V) > 0){
+      data.shift$bft.seg[data.shift$key == 0] <- as.numeric(data$V5[max(prev.V)])
+      data.shift$vis.seg[data.shift$key == 0] <- as.numeric(data$V6[max(prev.V)])
+    }
+  }
+
   # Need to remove the spillover groups in order to count npods and nwhales
   # if there was a spillover
   if(length(Spillover > 0)){ #if there are groups that spill over into following watch, 
@@ -4671,30 +4754,6 @@ get.shift <- function(YEAR, data, i){
                 Shift = first(Shift),
                 sighting.key = first(sighting.key)) -> sub.data.shift
     
-    # effort summary
-    # Rare occasions when observer changes within a shift... this needs to be
-    # separated because "observer" is a covariate
-    
-    sub.data.shift %>%
-      filter(key > 0) %>%
-      group_by(key, Observer) %>%
-      summarise(Date = first(Date),
-                npods = n(),
-                nwhales = sum(n, na.rm = T),
-                bft = first(bft),
-                vis = first(vis),
-                shift = first(shift),
-                Observer = first(Observer),
-                key = first(key),
-                begin = first(begin),
-                end = first(end),
-                time = first(time),
-                effort = first(effort),
-                Shift = first(Shift),
-                sighting.key = first(sighting.key)) -> data.shift.effort
-    
-    
-    
   } else {
     # There were only spillover sightings, which means no sightings were
     # recorded for this shift, meaning (is.spillover & nrow(sub.data) == 0)
@@ -4726,25 +4785,63 @@ get.shift <- function(YEAR, data, i){
       sub.data.shift$bft[sub.data.shift$begin == BFs.dt$time[k1]] <- BFs.dt$BF[k1]
       sub.data.shift$vis[sub.data.shift$begin == VSs.dt$time[k1]] <- VSs.dt$VS[k1]      
     }
-    
-    sub.data.shift %>%
-      group_by(key, Observer) %>%
-      summarise(Date = first(Date),
-                npods = 0,
-                nwhales = 0,
-                bft = first(bft),
-                vis = first(vis),
-                shift = first(shift),
-                Observer = first(Observer),
-                key = first(key),
-                begin = first(begin),
-                end = first(end),
-                time = first(time),
-                effort = first(effort),
-                Shift = first(Shift),
-                sighting.key = NA) -> data.shift.effort
+
     
   }
+  
+  # FIXED 2026-12-21: effort table for Laake's analysis.
+  # Before, when a watch had sightings, the effort table was built from the
+  # sightings, so a segment (constant viewing conditions) with no sightings had
+  # no effort row and its effort was lost. It also took the observer from the
+  # S lines; if the two observers' order differed between S lines, a segment got
+  # two rows with the same key, and estimate.abundance() then counted its effort
+  # and whales twice. Now there is one row per segment, every segment is kept
+  # (npods = nwhales = 0 when nothing was seen), including segment 0 before the
+  # first V line, Beaufort and visibility come from the V line that starts the
+  # segment, and the observer is the one on the P line that starts the watch.
+  if (nrow(sub.data) > 0){
+    counts.by.key <- sub.data.shift %>%
+      group_by(key) %>%
+      summarise(npods = n(),
+                nwhales = sum(n, na.rm = T),
+                bft.S = first(bft),
+                vis.S = first(vis),
+                sighting.key = first(sighting.key),
+                .groups = "drop")
+  } else {
+    counts.by.key <- data.frame(key = numeric(0), npods = numeric(0),
+                                nwhales = numeric(0), bft.S = numeric(0),
+                                vis.S = numeric(0), sighting.key = character(0))
+  }
+  
+  data.shift %>%
+    group_by(key) %>%
+    summarise(Date = first(V3),
+              bft = first(bft.seg),
+              vis = first(vis.seg),
+              shift = first(shift),
+              begin = first(start),
+              end = first(end),
+              time = first(time),
+              effort = first(effort),
+              Shift = first(Shift),
+              .groups = "drop") %>%
+    left_join(counts.by.key, by = "key") %>%
+    mutate(npods = ifelse(is.na(npods), 0, npods),
+           nwhales = ifelse(is.na(nwhales), 0, nwhales),
+           # if a V line has no Beaufort or visibility, use the S line's
+           bft = ifelse(is.na(bft), bft.S, bft),
+           vis = ifelse(is.na(vis), vis.S, vis),
+           Observer = toupper(Observer)) %>%
+    filter(effort > 0) %>%
+    transmute(key, Observer, Date, npods, nwhales, bft, vis, shift,
+              begin, end, time, effort, Shift, sighting.key) %>%
+    # Grouped by key, as the old effort table was. Extract_Data_All_v2.Rmd
+    # stacks the primary and secondary effort tables with rbind(), which only
+    # works for grouped tables when their columns differ (the secondary table
+    # has an extra sighting.key column); for grouped tables rbind() matches
+    # columns by name and fills the missing ones with NA.
+    group_by(key) -> data.shift.effort
   
   out.list <- list(out.df = data.frame(begin = as.numeric(Begin),
                                        end = as.numeric(End),
