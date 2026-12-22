@@ -183,6 +183,9 @@ $$ n_{j, s, y} \sim NB(\kappa_{j, s, y}, \phi) $$ {#eq-NB-likelihood}
 
 When $\phi \to \infty$, the Negative Binomial distribution becomes equivalent to the Poisson distribution [@bolker2008; @mccullagh1991].
 
+Finally, a zero-inflation extension was developed to characterize the excess zeros identified by the posterior predictive checks.
+
+$$ Pr(n_i = 0) = \psi_i + (1 - \psi_i) f(0|\kappa_i, \theta) $$ $$ Pr(n_i = k) = (1 - \psi_i)f(k|\kappa_i,\theta), \qquad k > 0 $$
 ### Zero-inflation extensions
 
 Finally, zero-inflation extensions were developed to characterize the excess zeros identified by the posterior predictive checks. Two possibilities were considered: a constant probability of structural zeros (i.e., no whales passing through) and the probability of structural zeros as a function of the expected counts. In the constant probability ($\psi$) case, The probability $\psi$ was modeled with a constant logit function:
@@ -525,8 +528,6 @@ Posterior predictive simulations indicated that the Negative Binomial likelihood
 (Check this again. I think there is no issue.) The exception was the first watch period of the 2007/08 season (day 33), an unusually large count at the first day of the season exerted high leverage on the left tail. Excluding the flagged observation changed the 2007/08 abundance estimate by 3.0% (17,330 to 16,827), within the 95% credible interval for that season, and did not alter any conclusion (@tbl-model-comparison). Consequently, the posterior distributions of the parameters from Model `r model.name` should be reliable.
 
 ### Posterior Predictive Checks
-
-
 
 
 ### Zero-Inflated models

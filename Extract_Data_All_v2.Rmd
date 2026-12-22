@@ -3,6 +3,8 @@ title: "R Notebook"
 output: html_notebook
 ---
 
+R code within this .Rmd file has been moved to extract_data_v2.R. 2026-12-21
+
 In this version, I use the new function that was used to compare Josh's and my results. 
 
 This fix may work for all years. At least, 2015 and 2016 files were processed without any errors. Results need to be compared with Josh's outputs. The old extraction missed many things, although the differences are minor. I think it's now (December 2023) a lot better extraction method than old versions. I tested it for data since 2010 (2010, 2011, 2015, 2016, 2020, 2022, 2023). They worked fine and picked up some strange data, which were fixed in the input files. 
@@ -22,20 +24,20 @@ source("Granite_Canyon_Counts_fcns.R")
 # The following line will make the script stop when a warning returns.
 options(warn = 2)
 
-save.output <- FALSE # TRUE
+save.output <- FALSE # TRUE #
 # https://statisticsglobe.com/dplyr-message-summarise-has-grouped-output-r
 options(dplyr.summarise.inform = FALSE)
 
 # I forget why I have .1 convention in the subdirectory name. But, I decided to keep it.
 #out.dir <- "RData/V2.1_Nov2024"
-out.dir <- "RData/V2.1_May2026"
+out.dir <- "RData/V2.1_Dec2026"
 if (!dir.exists(out.dir)) dir.create(out.dir)
 
 # YEAR should be one of 2010, 2011, 2015, 2016, 2020, 2022, 2023 (and beyond)
 # They are the end year of the season, which is the season name. For example, the 
 # 2020/2021 season is called the 2021 season.
 
-YEAR <- 2015 #2026 #2008 #10 #Enter the year of the data files
+YEAR <- 2024 #2026 #2008 #10 #Enter the year of the data files
 
 # For 2009/2010 (maybe in the previous years too but I don't have any of those files),
 # Time is entered in decimal hours, not hh:mm:ss. So, that needs to be accommodated in

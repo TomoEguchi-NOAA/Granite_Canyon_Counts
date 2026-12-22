@@ -14,6 +14,8 @@ options(mc.cores = parallel::detectCores())
 
 # Minimum length of observation periods in minutes
 min.dur <- 60 #10 #85 #
+#ver <- c("v1a1", "v2a1", "v3a1", "v4a1", "v5a1", "v6a1", "v7a1", "v8a1" )
+#ver <- c("v6a1", "v7a1", "v8a1" )
 
 model.defs <- data.frame(Lkhd = c(rep("NegBin", 4), rep("Poisson", 4)),
                          P = "time",

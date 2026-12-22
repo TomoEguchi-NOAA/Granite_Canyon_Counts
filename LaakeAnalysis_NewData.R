@@ -27,6 +27,10 @@ save.file <- T
 # These are the second year of each season.
 years <- c(2008, 2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026)
 
+# ADDED 2026-12-22: which extraction to read: all_sightings_<year>_Tomo_<csv.version>.csv
+# and all_effort_<year>_Tomo_<csv.version>.csv (extract_data_v3.R writes "v3")
+csv.version <- "v3"
+
 out.file.name <- paste0("Data/all_estimates_Laake_",
                         max(years), "_", Sys.Date(), ".csv")
 
@@ -99,7 +103,7 @@ for (k in 1:length(years)){
   # These raw data files contain repeated observations of all groups.
   # They are created from Extract_Data_All_v2.Rmd 
   tmp.sightings <- read.csv(paste0("Data/all_sightings_", 
-                                   years[k], "_Tomo_v2.csv")) 
+                                   years[k], "_Tomo_", csv.version, ".csv")) 
   
   tmp.sightings %>%
     mutate(Date1 = as.Date(Date, format = "%m/%d/%Y")) %>%
@@ -111,9 +115,13 @@ for (k in 1:length(years)){
               month = month(Date),
               year = year(Date),
               watch = shift,
+              # FIXED 2026-12-21: days since midnight on 1 Dec (1 Dec = day 0),
+              # as in Laake's data. It used 30 Nov (1 Dec = day 1), and without
+              # units = "days", difftime() could pick hours.
               t241 = difftime((paste(Date, Time)),
                               (paste0((years[k] - 1), 
-                                             "-11-30 00:00:00"))) %>%
+                                             "-12-01 00:00:00")),
+                              units = "days") %>%
                 as.numeric(),
               distance = Distance,
               podsize = nwhales,
@@ -135,35 +143,54 @@ for (k in 1:length(years)){
     select(-c(Group_ID, Time)) -> sightings.all
     #na.omit() -> sightings.all
 
-  sightings.all %>% 
-    filter(station == "P") -> sightings.list.primary[[k]]
-  
-  sightings.all %>% 
-    filter(station == "S") -> sightings.list.secondary[[k]]
-  
   tmp.effort <- read.csv(paste0("Data/all_effort_", 
-                                years[k], "_Tomo_v2.csv")) 
+                                years[k], "_Tomo_", csv.version, ".csv")) 
   
   tmp.effort %>%
     transmute(watch.key = as.factor(watch.key),
               Start.year = years[k] - 1,
               key = as.factor(key),
-              begin = begin,
-              end = end,
+              # FIXED 2026-12-21: get.data() counts days from 30 Nov (1 Dec = 1);
+              # Laake's begin, end and time count from 1 Dec (1 Dec = 0; line
+              # 2074 of Laake_functions.R). Subtract 1 so both datasets use the
+              # same days in fit.migration.gam().
+              begin = begin - 1,
+              end = end - 1,
               npods = npods,
               nwhales = nwhales,
               effort = effort,
               vis = vis,
               beaufort = beaufort,
               Observer = toupper(observer),
-              time = time,
+              time = time - 1,
               watch = shift,
               #date.shift = date.shift,
               Use = T,
               Date = as.Date(Date, format = "%m/%d/%Y"),
               station = station) %>%
-    filter(vis < 5, beaufort < 5) %>%
+    # FIXED 2026-12-22: drop the whole watch, as in Laake's data. It used to
+    # drop only the segments with vis or Beaufort above 4 and keep the rest of
+    # the watch. Laake's process.ERdata() sets Use = FALSE for every effort
+    # record in a watch if vis or Beaufort exceeded 4 at any time during it (and
+    # a missing value also excludes the watch). Watches here are the P-line
+    # watches (watch = shift) on each date, for each station.
+    group_by(station, Date, watch) %>%
+    mutate(Use = !any(is.na(vis) | is.na(beaufort) | vis > 4 | beaufort > 4)) %>%
+    ungroup() %>%
+    filter(Use) %>%
     na.omit() -> effort.all
+  
+  # Sightings only in the watches kept (Laake's code keeps a sighting only when
+  # its effort record has Use = TRUE)
+  sightings.all %>%
+    filter(paste(station, Date, watch) %in%
+             paste(effort.all$station, effort.all$Date, effort.all$watch)) -> sightings.all
+  
+  sightings.all %>% 
+    filter(station == "P") -> sightings.list.primary[[k]]
+  
+  sightings.all %>% 
+    filter(station == "S") -> sightings.list.secondary[[k]]
   
   effort.all %>%
     filter(station == "P") -> effort.list.primary[[k]]
@@ -800,7 +827,7 @@ SE.fn <- 0.0338
 
 # Need to add CI or SE and var-cov matrix. 
 # Bring in the results from Laake_example_code.R
-abundance.vc <- read_rds(file = "RData/abundance.vc.rds")
+abundance.vc <- read_rds(file = "RData/abundance_vc.rds")
 
 # Var(W.hat) for year < 1987
 W.tilde.1 <- c(sapply(naive.abundance.models[1:15], function(x) x$Total))  # naive abundance
@@ -816,7 +843,7 @@ N.hat.1 <- W.hat.1 * fn
 
 
 # SE values are a little different from what I calculated above (SE.Nhat.1) but not by much
-SE.Nhat.1 <- abundance.vc$se[1:length(N.hat.1)]
+SE.Nhat.1 <- abundance.vc$vc$se[1:length(N.hat.1)]
 
 # var(W.hat) for year > 1985 eqn. 25
 # From Table 8 in Laake et al. 2012
@@ -825,7 +852,7 @@ W.hat.2 <- setNames(c(24883, 14571, 18585, 19362, 19539, 15133, 14822, 17682),
 
 #W.hat <- c(W.hat.1, W.hat.2)
 N.hat.2 <- abundance.estimates.1967to2006$summary.df$Nhat
-SE.Nhat.2 <- abundance.vc$se[(length(N.hat.1)+1):length(abundance.vc$se)]
+SE.Nhat.2 <- abundance.vc$vc$se[(length(N.hat.1)+1):length(abundance.vc$vc$se)]
 
 # The same approach for year < 1987 will be used for years 2009 - most recent
 # Although the values didn't match exactly, they were quite close. So, 
