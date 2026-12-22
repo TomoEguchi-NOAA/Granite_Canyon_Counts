@@ -10,7 +10,7 @@
 # Because I cannot build the ERAnalysis package in newer R versions, I created
 # a script that contains all functions that were used in Laake's analysis (Laake_functions.R).
 # Raw data from recent years (i.e., 2009/2010 to current) need to be extracted
-# using Extract_Data_All_v2.Rmd. Output of this script can be saved into a CVS
+# using extract_data_v3.R. Output of this script can be saved into a CVS
 # file by making save.file <- TRUE in the beginning of this script. 
 
 rm(list = ls())
@@ -52,7 +52,7 @@ Laake_SecondaryEffort <- read.csv(file = "Data/Laake_SecondaryEffort.csv") %>%
 Obserer <- read.csv("Data/Observer_Laake.csv")
 
 # Necessary information (all sightings) was extracted from raw data files using
-# Extract_Data_All_v2.Rmd (version of 2023-10-19)
+# extract_data_v3.R (version of 2026-12-21)
 # For these years, there were no secondary observers. I don't have raw data for
 # previous years. 
 # 
@@ -97,9 +97,9 @@ sightings.list.secondary <- effort.list.secondary  <- list()
 # input data
 for (k in 1:length(years)){
   # These raw data files contain repeated observations of all groups.
-  # They are created from Extract_Data_All_v2.Rmd 
+  # They are created by extract_data_v3.R 
   tmp.sightings <- read.csv(paste0("Data/all_sightings_", 
-                                   years[k], "_Tomo_v2.csv")) 
+                                   years[k], "_Tomo_v3.csv")) 
   
   tmp.sightings %>%
     mutate(Date1 = as.Date(Date, format = "%m/%d/%Y")) %>%
@@ -111,9 +111,13 @@ for (k in 1:length(years)){
               month = month(Date),
               year = year(Date),
               watch = shift,
+              # FIXED 2026-12-21: days since midnight on 1 Dec (1 Dec = day 0),
+              # as in Laake's data. It used 30 Nov (1 Dec = day 1), and without
+              # units = "days", difftime() could pick hours.
               t241 = difftime((paste(Date, Time)),
                               (paste0((years[k] - 1), 
-                                             "-11-30 00:00:00"))) %>%
+                                      "-12-01 00:00:00")),
+                              units = "days") %>%
                 as.numeric(),
               distance = Distance,
               podsize = nwhales,
@@ -133,8 +137,8 @@ for (k in 1:length(years)){
     arrange(Date, Group_ID) %>%
     filter(vis < 5, beaufort < 5) %>%
     select(-c(Group_ID, Time)) -> sightings.all
-    #na.omit() -> sightings.all
-
+  #na.omit() -> sightings.all
+  
   sightings.all %>% 
     filter(station == "P") -> sightings.list.primary[[k]]
   
@@ -142,21 +146,25 @@ for (k in 1:length(years)){
     filter(station == "S") -> sightings.list.secondary[[k]]
   
   tmp.effort <- read.csv(paste0("Data/all_effort_", 
-                                years[k], "_Tomo_v2.csv")) 
+                                years[k], "_Tomo_v3.csv")) 
   
   tmp.effort %>%
     transmute(watch.key = as.factor(watch.key),
               Start.year = years[k] - 1,
               key = as.factor(key),
-              begin = begin,
-              end = end,
+              # FIXED 2026-12-21: get.data() counts days from 30 Nov (1 Dec = 1);
+              # Laake's begin, end and time count from 1 Dec (1 Dec = 0; line
+              # 2074 of Laake_functions.R). Subtract 1 so both datasets use the
+              # same days in fit.migration.gam().
+              begin = begin - 1,
+              end = end - 1,
               npods = npods,
               nwhales = nwhales,
               effort = effort,
               vis = vis,
               beaufort = beaufort,
               Observer = toupper(observer),
-              time = time,
+              time = time - 1,
               watch = shift,
               #date.shift = date.shift,
               Use = T,
@@ -176,69 +184,69 @@ for (k in 1:length(years)){
 sightings.primary <- do.call("rbind", sightings.list.primary) 
 
 # if (!file.exists(paste0("Data/all_observers_", max(years), ".csv"))){
-  # # Find Observers in Laake's observer list who are also in the new observer list
-  # # There are multiple initials per person in some cases. ID numbers should be the
-  # # same for these initials
-  # Observer %>%
-    # filter(is.na(Observer)) %>%
-    # droplevels() %>%
-    # mutate(Identifier = Initials) %>%
-    # select(ID, Identifier, Name) -> Observer.NA
-  
-  # Observer %>%
-    # filter(is.na(Initials)) %>%
-    # droplevels() %>%
-    # mutate(Identifier = as.factor(Observer)) %>%
-    # select(ID, Identifier, Name) -> Observer.Initial.NA
-  
-  # Observer.1 <- rbind(Observer.NA, Observer.Initial.NA)
-  
-  # uniq.Observer.1 <- data.frame(Name = unique(Observer.1$Name),
-                                # ID.new = seq(1:length(unique(Observer.1$Name))))
-  
-  # Observer.1 %>%
-    # left_join(uniq.Observer.1, by = "Name") %>%
-    # select(-c(ID, Name)) %>%
-    # rename(ID = ID.new) -> Observer.2
-  
-  # # Find observers from more recent data (2009/2010 to present)
-  # Observers.new <- unique(sightings.primary$Observer)
-  # new.observers <- data.frame(Identifier = Observers.new,
-                              # ID = seq((max(Observer.2$ID)+1), 
-                                       # (max(Observer.2$ID) + length(Observers.new))))
-  
-  # # Combine "old" and "new" observer lists
-  # Observer.2 %>%
-    # left_join(new.observers, by = "Identifier") %>% #
-    # filter(!is.na(ID.y)) %>%
-    # transmute(ID = ID.y,
-              # Identifier = Identifier) -> tmp
-  
-  # # Remove those (tmp) from the new observer list
-  # new.observers %>%
-    # anti_join(tmp, by = "ID") -> tmp.2
-  
-  # tmp.4 <- rbind(Observer.2, tmp.2) %>%
-    # mutate(Observer = Identifier) %>%
-    # select(-Identifier) %>%
-    # na.omit() 
-  
-  # # Fix one observer because "ARV/AVS" is not usable 
-  # ARV.ID <- tmp.4[tmp.4$Observer == "ARV/AVS", "ID"]
-  # tmp.4 %>%
-    # filter(Observer != "ARV/AVS") %>%  
-    # droplevels() -> tmp.5
-  
-  # # add those initials back in with the same ID
-  # all.observers <- rbind(tmp.5, 
-                         # data.frame(ID = c(ARV.ID, ARV.ID), 
-                                    # Observer = c("ARV", "AVS")))
-  
-  # # Write the new list to a file
-  # write.csv(all.observers,
-            # file = paste0("Data/all_observers_", max(years), ".csv"))
+# # Find Observers in Laake's observer list who are also in the new observer list
+# # There are multiple initials per person in some cases. ID numbers should be the
+# # same for these initials
+# Observer %>%
+# filter(is.na(Observer)) %>%
+# droplevels() %>%
+# mutate(Identifier = Initials) %>%
+# select(ID, Identifier, Name) -> Observer.NA
+
+# Observer %>%
+# filter(is.na(Initials)) %>%
+# droplevels() %>%
+# mutate(Identifier = as.factor(Observer)) %>%
+# select(ID, Identifier, Name) -> Observer.Initial.NA
+
+# Observer.1 <- rbind(Observer.NA, Observer.Initial.NA)
+
+# uniq.Observer.1 <- data.frame(Name = unique(Observer.1$Name),
+# ID.new = seq(1:length(unique(Observer.1$Name))))
+
+# Observer.1 %>%
+# left_join(uniq.Observer.1, by = "Name") %>%
+# select(-c(ID, Name)) %>%
+# rename(ID = ID.new) -> Observer.2
+
+# # Find observers from more recent data (2009/2010 to present)
+# Observers.new <- unique(sightings.primary$Observer)
+# new.observers <- data.frame(Identifier = Observers.new,
+# ID = seq((max(Observer.2$ID)+1), 
+# (max(Observer.2$ID) + length(Observers.new))))
+
+# # Combine "old" and "new" observer lists
+# Observer.2 %>%
+# left_join(new.observers, by = "Identifier") %>% #
+# filter(!is.na(ID.y)) %>%
+# transmute(ID = ID.y,
+# Identifier = Identifier) -> tmp
+
+# # Remove those (tmp) from the new observer list
+# new.observers %>%
+# anti_join(tmp, by = "ID") -> tmp.2
+
+# tmp.4 <- rbind(Observer.2, tmp.2) %>%
+# mutate(Observer = Identifier) %>%
+# select(-Identifier) %>%
+# na.omit() 
+
+# # Fix one observer because "ARV/AVS" is not usable 
+# ARV.ID <- tmp.4[tmp.4$Observer == "ARV/AVS", "ID"]
+# tmp.4 %>%
+# filter(Observer != "ARV/AVS") %>%  
+# droplevels() -> tmp.5
+
+# # add those initials back in with the same ID
+# all.observers <- rbind(tmp.5, 
+# data.frame(ID = c(ARV.ID, ARV.ID), 
+# Observer = c("ARV", "AVS")))
+
+# # Write the new list to a file
+# write.csv(all.observers,
+# file = paste0("Data/all_observers_", max(years), ".csv"))
 # } else {
-  # all.observers <- read.csv(paste0("Data/all_observers_", max(years), ".csv"))
+# all.observers <- read.csv(paste0("Data/all_observers_", max(years), ".csv"))
 # }
 
 # 2025-06-18 Changed the previous block to a function call. 
@@ -716,30 +724,30 @@ for (year in c(all.years, (years-1))){
 # run the code, uncomment the following block:
 
 ####################### Block starts here:
-# naive.abundance.models.Laake=vector("list",length(all.years))
-# i=0
-# for (year in all.years){
-#   i=i+1
-#   primary=Sightings[Sightings$Start.year==year,]
-#   primary$Start.year=factor(primary$Start.year)
-#   ern=subset(Effort,
-#              subset=as.character(Start.year)==year,
-#              select=c("Start.year","key","begin","end","effort","time","vis","beaufort"))
-#   
-#   ern$Start.year=factor(ern$Start.year)
-#   naive.abundance.models.Laake[[i]]=estimate.abundance(spar=NULL,
-#                                                        dpar=NULL,
-#                                                        gsS=gsS,
-#                                                        effort=ern, 
-#                                                        sightings=primary, 
-#                                                        final.time=final.time[i],
-#                                                        lower.time=lower.time[i],
-#                                                        gformula=~s(time),
-#                                                        dformula=NULL)
-# }
-# 
-# saveRDS(naive.abundance.models.Laake,
-#         file = "RData/naive_abundance_Laake.rds")
+naive.abundance.models.Laake=vector("list",length(all.years))
+i=0
+for (year in all.years){
+  i=i+1
+  primary=Sightings[Sightings$Start.year==year,]
+  primary$Start.year=factor(primary$Start.year)
+  ern=subset(Effort,
+             subset=as.character(Start.year)==year,
+             select=c("Start.year","key","begin","end","effort","time","vis","beaufort"))
+
+  ern$Start.year=factor(ern$Start.year)
+  naive.abundance.models.Laake[[i]]=estimate.abundance(spar=NULL,
+                                                       dpar=NULL,
+                                                       gsS=gsS,
+                                                       effort=ern,
+                                                       sightings=primary,
+                                                       final.time=final.time[i],
+                                                       lower.time=lower.time[i],
+                                                       gformula=~s(time),
+                                                       dformula=NULL)
+}
+
+saveRDS(naive.abundance.models.Laake,
+        file = "RData/naive_abundance_Laake.rds")
 ####################### Block ends here
 
 naive.abundance.models.Laake <- readRDS(file = "RData/naive_abundance_Laake.rds")
@@ -784,7 +792,7 @@ abundance.estimates.1967to2006 <- readRDS(file = "RData/Nhats_1967to2006.rds")
 # abundance.estimates.1967to2006$Nhat/naive.Nhat
 
 naive.Nhat.from2010 <- lapply(naive.abundance.models.new, 
-                                FUN = function(x) x$Total) %>% unlist
+                              FUN = function(x) x$Total) %>% unlist
 Nhat.from2010 <- naive.Nhat.from2010 * 1.567
 
 ratio <- abundance.estimates.1967to2006$ratio
@@ -800,7 +808,8 @@ SE.fn <- 0.0338
 
 # Need to add CI or SE and var-cov matrix. 
 # Bring in the results from Laake_example_code.R
-abundance.vc <- read_rds(file = "RData/abundance.vc.rds")
+abundance.vc.list <- read_rds(file = "RData/abundance_vc.rds")
+abundance.vc <- abundance.vc.list$vc
 
 # Var(W.hat) for year < 1987
 W.tilde.1 <- c(sapply(naive.abundance.models[1:15], function(x) x$Total))  # naive abundance
@@ -941,4 +950,3 @@ ggplot(all.estimates) +
 #                                                        sightings=sightings.all,
 #                                                        effort=effort.all,
 #                                                        TruePS=FALSE)
-
