@@ -361,121 +361,122 @@ for(i in 1:8)
 # Load the fitted mixed-effects gamma model with a random pod effect -- this was the most parsimonious model
 data(gamma.pod)
 # #
-# ps.results=gamma.pod
-# ps.results$vc=solve(ps.results$hessian)
-# abundance.vc=compute.series.var(abundance.estimates,naive.abundance.models,
-#                                 ps.results=ps.results,delta=c(0.001,0.01))
-# write.table(log(abundance.estimates$Nhat),"nhat.txt")
-# 
-# lnvc=log(1+abundance.vc$vc/outer(abundance.estimates$Nhat,
-#                                  abundance.estimates$Nhat,"*"))
-# write.table(lnvc,"vc.txt")
-# # The following produces Fig 4 in Laake et al.
-# pdf("EstimatesWithCL.pdf")
-# gw.abund <-
-#   structure(list(year = c(1967, 1968, 1969, 1970, 1971, 1972, 1973,
-#                           1974, 1975, 1976, 1977, 1978, 1979, 1984, 1985, 1987, 1992, 1993,
-#                           1995, 1997, 2000, 2001, 2006),
-#                  N.old = c(13776, 12869, 13431, 11416,
-#                            10406, 16098, 15960, 13812, 15481, 16317, 17996, 13971, 17447,
-#                            22862, 21444, 22250, 18844, 24638, 24065, 29758, 19448, 18178,
-#                            20110),
-#                  se.N.old = c(1082, 708, 758, 590, 614, 834, 872, 781,
-#                               930, 818, 1249, 753, 984, 1379, 1120, 1115, 1190, 1475, 1393,
-#                               3122, 1882, 1780, 1766)),
-#             .Names = c("year","N.old", "se.N.old"), row.names = c(NA, -23L), class = "data.frame")
-# 
-# 
-# conf.int=function(abundance, CV, alpha=0.05, digits=2, prt=FALSE)
-# {
-#   # Computes confidence intervals based on lognormal distr.
-#   # JMB / NMML / 11 Sep 2008
-# 
-#   if (alpha <0 || alpha > .999) stop("alpha must be in (0,1)")
-#   z = round(abs(qnorm(alpha/2)),2)
-#   if (prt) cat("N:",abundance,"  cv:",CV,"  alpha:",alpha,"  z:",z,"\n")
-#   C <- exp(z * sqrt(log(1 + CV^2)))
-#   SL <- round(abundance/C,digits)
-#   SU <- round(abundance * C,digits)
-#   data.frame(SL,SU)
-# }
-# 
-# gwplot=function (N,se,year,bar.wid=.5,p=NULL)
-# {
-#   #   Function written by JMB with mods by JLL
-#   require("ggplot2")
-#   # Plot gray whale abund. data using ggplot2 package
-#   if (length(N) != length(se) | length(se) != length(year)) stop("error in vector lengths")
-#   cv <- se/N
-#   yy <- conf.int(N,cv)
-#   y.max <- yy$SU ; y.min <- yy$SL
-#   yy <- cbind(y.min,y.max)
-#   gwd <- data.frame(year,N)
-#   gwd <- cbind(gwd,yy)
-#   names(gwd) <- c("Year","Abundance","y.min","y.max")
-#   if(is.null(p))
-#   {
-#     limits <- aes(ymax = y.max, ymin = y.min)
-#     p <- ggplot(gwd,aes(x=Year,y=Abundance))
-#     p <- p + geom_point(colour="darkblue",data=gwd) +
-#       geom_errorbar(limits,colour="blue",width=bar.wid,data=gwd)
-#   }
-#   else
-#   {
-#     limits <- aes(ymax = y.max, ymin = y.min)
-#     p <- p + geom_point(colour="black",data=gwd) +
-#       geom_errorbar(limits,colour="black",linetype=2,width=bar.wid,data=gwd)
-#   }
-#   p
-# }
-# 
-# xx=gwplot(abundance.estimates$Nhat,
-#           abundance.vc$se,
-#           gw.abund$year)
-# gwplot(gw.abund$N.old,
-#        gw.abund$se.N.old,
-#        gw.abund$year-.5,
-#        p=xx)
-# 
-# dev.off()
-# 
-# # Alternate runs using different matching weights
-# abundance.estimates.lo=compute.series(models,naive.abundance.models,
-#                                       sightings=Sightings,
-#                                       effort=Effort,hessian=TRUE,twt=0.11,dwt=3.02)
-# 
-# write.table(log(abundance.estimates.lo$Nhat),"nhat_lo.txt")
-# 
-# abundance.estimates.hi=compute.series(models,
-#                                       naive.abundance.models,
-#                                       sightings=Sightings,
-#                                       effort=Effort,
-#                                       hessian=TRUE,twt=0.27,dwt=5.06)
-# 
-# write.table(log(abundance.estimates.hi$Nhat),"nhat_hi.txt")
-# 
-# abundance.vc.lo=compute.series.var(abundance.estimates.lo,
-#                                    naive.abundance.models,
-#                                    ps.results=ps.results,
-#                                    twt=0.11,dwt=3.02,delta=c(0.001,0.01))
-# 
-# lnvc=log(1+abundance.vc.lo$vc/outer(abundance.estimates.lo$Nhat,
-#                                     abundance.estimates.lo$Nhat,"*"))
-# 
-# write.table(lnvc,"vc_lo.txt")
-# 
-# abundance.vc.hi=compute.series.var(abundance.estimates.hi,
-#                                    naive.abundance.models,
-#                                    ps.results=ps.results,
-#                                    twt=0.27,dwt=5.06,delta=c(0.001,0.02))
-# 
-# lnvc=log(1+abundance.vc.hi$vc/outer(abundance.estimates.hi$Nhat,
-#                                     abundance.estimates.hi$Nhat,"*"))
-# write.table(lnvc,"vc_hi.txt")
-# 
-# abundance.vc.list <- list(vc = abundance.vc, vc.hi = abundance.vc.hi, vc.lo = abundance.vc.lo)
-# 
-#saveRDS(abundance.vc.list, "RData/abundance_vc.rds")
+ps.results=gamma.pod
+ps.results$vc=solve(ps.results$hessian)
+abundance.vc=compute.series.var(abundance.estimates,naive.abundance.models,
+                                ps.results=ps.results,delta=c(0.001,0.01))
+write.table(log(abundance.estimates$Nhat),"nhat.txt")
+
+lnvc=log(1+abundance.vc$vc/outer(abundance.estimates$Nhat,
+                                 abundance.estimates$Nhat,"*"))
+write.table(lnvc,"vc.txt")
+# The following produces Fig 4 in Laake et al.
+pdf("EstimatesWithCL.pdf")
+gw.abund <-
+  structure(list(year = c(1967, 1968, 1969, 1970, 1971, 1972, 1973,
+                          1974, 1975, 1976, 1977, 1978, 1979, 1984, 1985, 1987, 1992, 1993,
+                          1995, 1997, 2000, 2001, 2006),
+                 N.old = c(13776, 12869, 13431, 11416,
+                           10406, 16098, 15960, 13812, 15481, 16317, 17996, 13971, 17447,
+                           22862, 21444, 22250, 18844, 24638, 24065, 29758, 19448, 18178,
+                           20110),
+                 se.N.old = c(1082, 708, 758, 590, 614, 834, 872, 781,
+                              930, 818, 1249, 753, 984, 1379, 1120, 1115, 1190, 1475, 1393,
+                              3122, 1882, 1780, 1766)),
+            .Names = c("year","N.old", "se.N.old"), row.names = c(NA, -23L), class = "data.frame")
+
+
+conf.int=function(abundance, CV, alpha=0.05, digits=2, prt=FALSE)
+{
+  # Computes confidence intervals based on lognormal distr.
+  # JMB / NMML / 11 Sep 2008
+
+  if (alpha <0 || alpha > .999) stop("alpha must be in (0,1)")
+  z = round(abs(qnorm(alpha/2)),2)
+  if (prt) cat("N:",abundance,"  cv:",CV,"  alpha:",alpha,"  z:",z,"\n")
+  C <- exp(z * sqrt(log(1 + CV^2)))
+  SL <- round(abundance/C,digits)
+  SU <- round(abundance * C,digits)
+  data.frame(SL,SU)
+}
+
+gwplot=function (N,se,year,bar.wid=.5,p=NULL)
+{
+  #   Function written by JMB with mods by JLL
+  require("ggplot2")
+  # Plot gray whale abund. data using ggplot2 package
+  if (length(N) != length(se) | length(se) != length(year)) stop("error in vector lengths")
+  cv <- se/N
+  yy <- conf.int(N,cv)
+  y.max <- yy$SU ; y.min <- yy$SL
+  yy <- cbind(y.min,y.max)
+  gwd <- data.frame(year,N)
+  gwd <- cbind(gwd,yy)
+  names(gwd) <- c("Year","Abundance","y.min","y.max")
+  if(is.null(p))
+  {
+    limits <- aes(ymax = y.max, ymin = y.min)
+    p <- ggplot(gwd,aes(x=Year,y=Abundance))
+    p <- p + geom_point(colour="darkblue",data=gwd) +
+      geom_errorbar(limits,colour="blue",width=bar.wid,data=gwd)
+  }
+  else
+  {
+    limits <- aes(ymax = y.max, ymin = y.min)
+    p <- p + geom_point(colour="black",data=gwd) +
+      geom_errorbar(limits,colour="black",linetype=2,width=bar.wid,data=gwd)
+  }
+  p
+}
+
+xx=gwplot(abundance.estimates$Nhat,
+          abundance.vc$se,
+          gw.abund$year)
+gwplot(gw.abund$N.old,
+       gw.abund$se.N.old,
+       gw.abund$year-.5,
+       p=xx)
+
+dev.off()
+
+# Alternate runs using different matching weights
+abundance.estimates.lo=compute.series(models,naive.abundance.models,
+                                      sightings=Sightings,
+                                      effort=Effort,hessian=TRUE,twt=0.11,dwt=3.02)
+
+write.table(log(abundance.estimates.lo$Nhat),"nhat_lo.txt")
+
+abundance.estimates.hi=compute.series(models,
+                                      naive.abundance.models,
+                                      sightings=Sightings,
+                                      effort=Effort,
+                                      hessian=TRUE,twt=0.27,dwt=5.06)
+
+write.table(log(abundance.estimates.hi$Nhat),"nhat_hi.txt")
+
+abundance.vc.lo=compute.series.var(abundance.estimates.lo,
+                                   naive.abundance.models,
+                                   ps.results=ps.results,
+                                   twt=0.11,dwt=3.02,delta=c(0.001,0.01))
+
+lnvc=log(1+abundance.vc.lo$vc/outer(abundance.estimates.lo$Nhat,
+                                    abundance.estimates.lo$Nhat,"*"))
+
+write.table(lnvc,"vc_lo.txt")
+
+abundance.vc.hi=compute.series.var(abundance.estimates.hi,
+                                   naive.abundance.models,
+                                   ps.results=ps.results,
+                                   twt=0.27,dwt=5.06,delta=c(0.001,0.02))
+
+lnvc=log(1+abundance.vc.hi$vc/outer(abundance.estimates.hi$Nhat,
+                                    abundance.estimates.hi$Nhat,"*"))
+write.table(lnvc,"vc_hi.txt")
+
+abundance.vc.list <- list(vc = abundance.vc, 
+                          vc.hi = abundance.vc.hi, vc.lo = abundance.vc.lo)
+
+saveRDS(abundance.vc.list, "RData/abundance_vc.rds")
 ## End(Not run)
 ## 
 
