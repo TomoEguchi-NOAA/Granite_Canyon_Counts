@@ -10,7 +10,8 @@
 #      (e.g., "2/16/2024" in one file and "02/16/2024" in another); the loop in
 #      extract_data_v3.R treats them as two different days, both as primary.
 # Needs get.data() from Granite_Canyon_Counts_fcns.R.
-check_files <- function(YEAR, in.dir = "Data/") {
+# By Claude
+check_files <- function(YEAR, in.dir = "Data//") {
   FILES <- if (YEAR %in% c(2008, 2023))
     list.files(paste0(in.dir, YEAR, "/"), pattern = "EditedGW") else
       list.files(paste0(in.dir, YEAR, "/"))
@@ -58,7 +59,7 @@ check_files <- function(YEAR, in.dir = "Data/") {
 
 # check_observers(): looks for observer-identification errors in the extracted
 # data (Final_Data in out_<year>_min<dur>_Tomo_<version>.rds), using an observer
-# list such as Data/ObserverList2025.csv. For each set of initials it gives the
+# list such as Data/ObserverList2026.csv. For each set of initials it gives the
 # number of watches per season and flags:
 #   not.in.list - initials in the data but not in the list (data2WinBUGS_input()
 #                 would add them as a new observer)
@@ -68,11 +69,12 @@ check_files <- function(YEAR, in.dir = "Data/") {
 #   one.off     - initials that differ in one letter from an observer with
 #                 many more watches (shown only for rare initials)
 # The likeliest typos are rare initials with a swap.of or one.off partner.
+# By Claude
 check_observers <- function(data.dir, years, min.dur, version = "v3",
-                            obs.list.file = "Data/ObserverList2025.csv", rare = 5) {
+                            obs.list.file = "Data//ObserverList2026.csv", rare = 5) {
   obs.list <- read.csv(obs.list.file)
   fd <- do.call(rbind, lapply(years, function(y) {
-    d <- readRDS(paste0(data.dir, "/out_", y, "_min", min.dur, "_Tomo_", version, ".rds"))$Final_Data
+    d <- readRDS(paste0(data.dir, "//out_", y, "_min", min.dur, "_Tomo_", version, ".rds"))$Final_Data
     data.frame(season = paste0(y - 1, "/", y), obs = d$obs, station = d$station)
   }))
   tab <- as.data.frame.matrix(table(fd$obs, fd$season))
@@ -138,7 +140,8 @@ check_observers <- function(data.dir, years, min.dur, version = "v3",
 #   summary    - one row per season and initials
 #   mismatch   - per watch, sightings whose observers differ from the P line
 #   suspects   - rows of summary flagged as possible typos
-observers_by_season <- function(years, in.dir = "Data/", min.days = 3,
+# By Claude
+observers_by_season <- function(years, in.dir = "Data//", min.days = 3,
                                 obs.list.file = NULL) {
   hr <- function(x) hour(hms(x)) + minute(hms(x))/60 + second(hms(x))/3600
   rows <- list(); mism <- list()
@@ -247,6 +250,51 @@ observers_by_season <- function(years, in.dir = "Data/", min.days = 3,
   invisible(list(summary = summ, mismatch = mm, suspects = sus))
 }
 
+# check_fit() 
+# Checks if correct parameters were selected when running a Stan model
+# By Claude
+check_fit <- function(fit, sd, label = "fit") {
+  v    <- fit$summary()$variable
+  cnt  <- function(prefix) sum(grepl(paste0("^", prefix, "\\["), v))
+  flag <- function(x) isTRUE(x == 1)
+  
+  nb     <- flag(sd$likelihood_NB)
+  is_nb1 <- flag(sd$var_fun)              # FALSE when var_fun is absent (mod5)
+  
+  n_disp  <- 1
+  n_gam   <- 1
+  n_delta <- 1
+  if (flag(sd$phi_by_era))      n_disp  <- sd$n_era
+  if (flag(sd$separate_gamma))  n_gam   <- 2
+  if (flag(sd$plateau_by_year)) n_delta <- sd$n_year
+  
+  exp_phi   <- 0
+  exp_omega <- 0
+  exp_gam   <- 0
+  exp_delta <- 0
+  if (nb && !is_nb1)             exp_phi   <- n_disp
+  if (nb &&  is_nb1)             exp_omega <- n_disp
+  if (flag(sd$estimate_gamma))   exp_gam   <- n_gam
+  if (flag(sd$use_plateau))      exp_delta <- n_delta
+  
+  ok <- c(
+    phi        = cnt("phi")        == exp_phi,
+    omega      = cnt("omega")      == exp_omega,
+    gamma_free = cnt("gamma_free") == exp_gam,
+    delta      = cnt("delta")      == exp_delta,
+    beta1_P    = ("beta1_P[1]"   %in% v) == flag(sd$use_trend_P),
+    beta1_Max  = ("beta1_Max[1]" %in% v) == flag(sd$use_trend_Max),
+    zi_a       = ("zi_a[1]"      %in% v) == isTRUE(sd$zi_mode >  0),
+    zi_b       = ("zi_b[1]"      %in% v) == isTRUE(sd$zi_mode == 2),
+    S1         = ("mu_S1[1]"     %in% v) == flag(sd$S1_by_season),
+    S2         = ("mu_S2[1]"     %in% v) == flag(sd$S2_by_season)
+  )
+  
+  if (!all(ok))
+    stop(label, ": settings mismatch — ", paste(names(ok)[!ok], collapse = ", "))
+  invisible(TRUE)
+}
+
 ### Claude created some functions to make Stan input from data:
 # =============================================================================
 # Stan_input_direct.R
@@ -281,29 +329,8 @@ observers_by_season <- function(years, in.dir = "Data/", min.days = 3,
 #                                                   (Granite_Canyon_Counts_fcns.R)
 # =============================================================================
 
-check_fit <- function(fit, sd, label) {
-  v <- fit$summary()$variable
-  n_disp <- if (sd$phi_by_era) sd$n_era else 1
-  
-  ok <- c(
-    phi    = sum(grepl("^phi\\[",        v)) == (if (sd$likelihood_NB == 1 && sd$var_fun == 0) n_disp else 0),
-    omega  = sum(grepl("^omega\\[",      v)) == (if (sd$likelihood_NB == 1 && sd$var_fun == 1) n_disp else 0),
-    gamma  = ("gamma_free[1]" %in% v)        == (sd$estimate_gamma == 1),
-    zi_a   = ("zi_a[1]"       %in% v)        == (sd$zi_mode >  0),
-    zi_b   = ("zi_b[1]"       %in% v)        == (sd$zi_mode == 2),
-    S1     = sum(grepl("^S1\\[", v)) == (if (sd$S1_by_season) n_year else 1),
-    S2     = sum(grepl("^S2\\[", v)) == (if (sd$S2_by_season) n_year else 1)
-  )
-  
-  if (!all(ok))
-    stop(label, ": settings mismatch — ", paste(names(ok)[!ok], collapse = ", "))
-  invisible(TRUE)
-}
-
-
 library(dplyr)
 library(lubridate)
-
 
 # -----------------------------------------------------------------------------
 # 1. Laake's data (1967/68 - 2006/07): one row per watch period
@@ -367,8 +394,8 @@ laake_watch_periods <- function(min.dur, data.path = "Data", cache.dir = NULL) {
 # years are ending years (2015 = the 2014/2015 season).
 # -----------------------------------------------------------------------------
 read_new_outputs <- function(years, min.dur, data.dir, raw = FALSE,
-                             raw.dir = "Data/", max.dur = 95,
-                             double.obs.years = c(2010, 2011), version = "v2") {
+                             raw.dir = "Data//", max.dur = 95,
+                             double.obs.years = c(2010, 2011), version = "v3") {
   if (raw) {
     out <- lapply(years, extract_year_raw, in.dir = raw.dir,
                   min.dur = min.dur, max.dur = max.dur,
@@ -377,7 +404,8 @@ read_new_outputs <- function(years, min.dur, data.dir, raw = FALSE,
     return(out)
   }
   out <- lapply(years, function(x)
-    readRDS(file.path(data.dir, paste0("out_", x, "_min", min.dur, "_Tomo_", version, ".rds"))))
+    readRDS(file.path(data.dir, paste0("out_", x, "_min", min.dur, 
+                                       "_Tomo_", version, ".rds"))))
   names(out) <- years
   out
 }
@@ -391,9 +419,9 @@ read_new_outputs <- function(years, min.dur, data.dir, raw = FALSE,
 # first is the primary. double.obs.years lists the seasons where that is
 # expected; two files on a date in any other season gives a warning, and
 # three or more files on a date stops the run.
-extract_year_raw <- function(YEAR, in.dir = "Data/", min.dur = 60, max.dur = 95,
+extract_year_raw <- function(YEAR, in.dir = "Data//", min.dur = 60, max.dur = 95,
                              double.obs.years = c(2010, 2011)) {
-  year.dir <- paste0(in.dir, YEAR, "/")
+  year.dir <- paste0(in.dir, YEAR, "//")
   FILES <- if (YEAR %in% c(2008, 2023)) list.files(year.dir, pattern = "EditedGW") else
     list.files(year.dir)
   
@@ -713,6 +741,11 @@ compare.stan.data <- function(old, new, tol = 1e-8) {
 # Stan inits function. This funciton requires an object named sd, n_year, and n_observer
 # in the workspace. sd is stan input data.
 stan_init_fn <- function() {
+  k1 <- 1
+  k2 <- 1
+  if (isTRUE(sd$S1_by_season == 1)) k1 <- n_year
+  if (isTRUE(sd$S2_by_season == 1)) k2 <- n_year
+  
   out <- list(
     beta0_Max = rnorm(1, 7.6, 0.2),  
     #beta1_Max = rnorm(1, 0, 0.05),
@@ -724,8 +757,12 @@ stan_init_fn <- function() {
     log_Max_raw = rnorm(n_year, 7.6, 0.2),  # was rnorm(n_year, 0, 0.1)
     #P_raw = rnorm(n_year, 0, 0.1),   
     #sigma_proc_P = runif(1, 3.5, 5.5),
-    S1 = runif(n_year, 2, 4),        
-    S2 = runif(n_year, 2, 4),
+    
+    S1 = runif(k1, 2, 4),
+    S2 = runif(k2, 2, 4),
+  
+    #S1 = runif(n_year, 2, 4),        
+    #S2 = runif(n_year, 2, 4),
     #alpha_S1 = runif(1, 8, 12),      beta_S1 = runif(1, 2.5, 4.5),
     #alpha_S2 = runif(1, 8, 12),      beta_S2 = runif(1, 2.5, 4.5),
     alpha = rnorm(n_observer, 1.39, 0.1),  
@@ -774,7 +811,8 @@ stan_init_fn <- function() {
       out$phi <- array(runif(k, 4.0, 6.0), 
                        dim = k)
     else                 
-      out$omega <- array(runif(k, 2.5, 4.5), dim = k)
+      out$omega <- array(runif(k, 2.5, 4.5), 
+                         dim = k)
   }
   
   return(out)
