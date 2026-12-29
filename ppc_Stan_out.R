@@ -13,9 +13,9 @@ source("ppc_richards_hssm.R")
 # The following was needed to avoid filling up the hard drive of the laptop:
 RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 
-models <- c("M1a2_1gamma_mod5_ZI2",
-            "M1a2_1gamma_mod6_NB1_ZI2",
-            "M1a2_1gamma_mod6_NB2_ZI2_2eras")
+models <- c("M1a2_1gamma_NB2_ZI2",
+            "M1a2_1gamma_NB1_ZI2",
+            "M1a2_1gamma_NB2_ZI2_2era")
             
 # --- Posterior Predictive Simulation Loop ---
 # res$autocorr is the key one. Within-season lag-1 autocorrelation of daily-averaged 
