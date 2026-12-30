@@ -212,8 +212,8 @@ transformed data {
 }
 
 parameters {
-  vector<lower=0>[n_year] S1;       // untruncated above, as in JAGS
-  vector<lower=0>[n_year] S2;
+  vector<lower=0>[S1_by_season ? n_year : 1] S1;
+  vector<lower=0>[S2_by_season ? n_year : 1] S2;
   // Gamma hyperparameters sampled as (mean, shape) rather than (shape, rate):
   // alpha and beta are identified mainly through their ratio and trace a long
   // curved ridge. The original JAGS prior is preserved exactly via the

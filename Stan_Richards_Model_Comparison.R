@@ -20,8 +20,9 @@ source("Granite_Canyon_Counts_fcns.R")
 #Run.date <- Sys.Date()
 
 # The following was needed to avoid filling up the hard drive of the laptop:
-RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
+#RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 
+RData.dir <- "D://R//Granite_Canyon_Counts//RData//"
 # These are the ending year of each season - for example, 2022 in the following vector indicates
 # for the 2021/2022 season. These data were extracted using Extract_Data_All_v2.Rmd
 # Data prior to the 2009/2010 season are in Laake's ERAnalayis package. 
@@ -67,28 +68,37 @@ RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
 
 # ZI0 and ZI1 indicate without or with constant probability zero-inflation model
 
-# Model comparison is done with no gamma parameter. Adding one gamma is used as
-# a refinement to the best model. Zero inflated models also are use as another
-# refinement given the excessive zeros found in the best model + a gamma parameter
-models <- c("M1a1_0gamma_mod5_ZI0", "M2a1_0gamma_mod5_ZI0", 
-            "M3a1_0gamma_mod5_ZI0", "M4a1_0gamma_mod5_ZI0",
-            "M1a2_0gamma_mod5_ZI0", "M2a2_0gamma_mod5_ZI0", 
-            "M3a2_0gamma_mod5_ZI0", "M4a2_0gamma_mod5_ZI0",
-            "M1a1_1gamma_mod5_ZI0", "M2a1_1gamma_mod5_ZI0", 
-            "M3a1_1gamma_mod5_ZI0", "M4a1_1gamma_mod5_ZI0",
-            "M1a2_1gamma_mod5_ZI0", "M2a2_1gamma_mod5_ZI0", 
-            "M3a2_1gamma_mod5_ZI0", "M4a2_1gamma_mod5_ZI0",
-            "M1a1_0gamma_mod5_ZI1", "M2a1_0gamma_mod5_ZI1", 
-            "M3a1_0gamma_mod5_ZI1", "M4a1_0gamma_mod5_ZI1",
-            "M1a2_0gamma_mod5_ZI1", "M2a2_0gamma_mod5_ZI1", 
-            "M3a2_0gamma_mod5_ZI1", "M4a2_0gamma_mod5_ZI1",           
-            "M1a1_1gamma_mod5_ZI1", "M2a1_1gamma_mod5_ZI1", 
-            "M3a1_1gamma_mod5_ZI1", "M4a1_1gamma_mod5_ZI1",
-            "M1a2_1gamma_mod5_ZI1", "M2a2_1gamma_mod5_ZI1", 
-            "M3a2_1gamma_mod5_ZI1", "M4a2_1gamma_mod5_ZI1",
-            "M1a2_1gamma_mod5_ZI2")
-#            "M1a2_1gamma_mod5_ZI1", "M1a2_1gamma_mod5_ZI2")
+model.version <- "mod6"
+# Model comparison is done with zero and one gamma parameter. 
+# Zero inflated models with a linear function (ZI2) are use as a 
+# refinement given the excessive zeros found in the best model
+models <- c("M1a1_0gamma_ZI0", "M2a1_0gamma_ZI0",
+            "M3a1_0gamma_ZI0", "M4a1_0gamma_ZI0",
+            "M1a2_0gamma_ZI0", "M2a2_0gamma_ZI0",
+            "M3a2_0gamma_ZI0", "M4a2_0gamma_ZI0",
+            "M1a1_1gamma_ZI0", "M2a1_1gamma_ZI0",
+            "M3a1_1gamma_ZI0", "M4a1_1gamma_ZI0",
+            "M1a2_1gamma_ZI0", "M2a2_1gamma_ZI0",
+            "M3a2_1gamma_ZI0", "M4a2_1gamma_ZI0",
+            "M1a1_0gamma_ZI1", "M2a1_0gamma_ZI1",
+            "M3a1_0gamma_ZI1", "M4a1_0gamma_ZI1",
+            "M1a2_0gamma_ZI1", "M2a2_0gamma_ZI1",
+            "M3a2_0gamma_ZI1", "M4a2_0gamma_ZI1",
+            "M1a1_1gamma_ZI1", "M2a1_1gamma_ZI1",
+            "M3a1_1gamma_ZI1", "M4a1_1gamma_ZI1",
+            "M1a2_1gamma_ZI1", "M2a2_1gamma_ZI1",
+            "M3a2_1gamma_ZI1", "M4a2_1gamma_ZI1")
+#models <- c("M1a2_0gamma_mod6_ZI0", "M1a2_1gamma_mod6_ZI0",
+#             "M1a2_0gamma_mod6_ZI1", "M1a2_1gamma_mod6_ZI1",
+#             "M1a2_1gamma_mod6_ZI2", "M1a2_2gamma_mod6_ZI2")
+# #            "M1a2_1gamma_mod5_ZI1", "M1a2_1gamma_mod5_ZI2")
 
+for (k in 1:length(models)) {
+  stan.file <- paste0("Richards_HSSM_", model.version, "_",
+                      models[k], "_stan")
+  if (!file.exists(paste0(RData.dir, stan.file, ".rds")))
+    stop(paste0("File ", stan.file, " does not exist"))
+}
 # Parameters to monitor for Poisson models:
 params.a1.stan <- c("S1", "S2", "P",
                     "sigma_proc_P", "Corrected_Est",
@@ -106,7 +116,8 @@ out.file.name <- paste0(RData.dir, "Stan_Richards_Model_Comparison.rds")
 if (!file.exists(out.file.name)){
 
   for (k in 1:length(models)) {
-    stan.file <- paste0("Richards_HSSM_", models[k], "_stan")
+    stan.file <- paste0("Richards_HSSM_", model.version, "_",
+                        models[k], "_stan")
     
     #mod <- cmdstan_model(file)
     fit_stan <- readRDS(paste0(RData.dir, stan.file, ".rds"))
@@ -170,15 +181,15 @@ diag.n_divergent.df <- do.call(rbind,
 # if any of the entries in the above dataframe is >>0, uncomment the following chunk:
 # diag.n_divergent.df$Model <- as.vector(models)
 # 
-# diag.n_max_treedepth.df <- do.call(rbind,
-#                                lapply(diag.summary, FUN = function(x) x$num_max_treedepth)) %>%
-#   as.data.frame()
-# diag.n_max_treedepth.df$Model <- as.vector(models)
-# 
-# diag.ebfmi.df <- do.call(rbind,
-#                          lapply(diag.summary, FUN = function(x) x$ebfmi)) %>%
-#   as.data.frame()
-# diag.ebfmi.df$Model <- as.vector(models)
+diag.n_max_treedepth.df <- do.call(rbind,
+                               lapply(diag.summary, FUN = function(x) x$num_max_treedepth)) %>%
+  as.data.frame()
+diag.n_max_treedepth.df$Model <- as.vector(models)
+
+diag.ebfmi.df <- do.call(rbind,
+                         lapply(diag.summary, FUN = function(x) x$ebfmi)) %>%
+  as.data.frame()
+diag.ebfmi.df$Model <- as.vector(models)
 ##################################################################################
 
 LOOIC.df <- do.call(rbind, lapply(LOO.out, FUN = function(x) x$estimates["looic",])) %>%

@@ -27,14 +27,15 @@ Run.date <- Sys.Date()
 # for the 2021/2022 season. These data were extracted using Extract_Data_All_v2.Rmd
 # Data prior to the 2009/2010 season are in Laake's ERAnalayis package. 
 years <- c(2008, 2010, 2011, 2015, 2016, 2020, 2022, 2023, 2024, 2025, 2026)
-data.dir <- "RData//V2.1_May2026"
+data.dir <- "RData//V3_Dec2026"
 max.day <- 100
 
-RData.dir <- "M://R//Granite_Canyon_Counts//RData//"
+RData.dir <- "D://R//Granite_Canyon_Counts//RData//"
+model.version <- "mod6"
 
 # Bring in one stan data 
 stan.info <- readRDS(paste0(RData.dir,
-                            "Richards_HSSM_M1a2_1gamma_mod5_ZI1_stan_info.rds"))
+                            "Richards_HSSM_mod6_M1a2_2gamma_NB1_ZI2_2era_stan_info.rds"))
 
 start.years <- stan.info$stan.input$start.years
 # // ---- MODEL STRUCTURE (Table 1) ---------------------------------------
@@ -43,18 +44,35 @@ start.years <- stan.info$stan.input$start.years
 # //        0             0              0/1          M2a1 / M2a2
 # //        1             0              0/1          M3a1 / M3a2
 # //        0             1              0/1          M4a1 / M4a2
-likelihood_NB <- 1  # 0, 1
+likelihood_NB <- 1  # 0: Poisson, 1: Negative Binomial
 S1_by_season <- 1
 S2_by_season <- 1
 
-zi_mode <- 2
-estimate_gamma <- 1
-separate_gamma <- 0
-var_fun     <-  0     # 0 = NB2 (current), 1 = NB1 (linear variance)
-omega_max   <-  20
-phi_by_era  <-  1     # 1 = one dispersion value per era
-n_era       <-  2
-era_of_year <-  as.integer(start.years >= 1987) + 1L
+# zi_mode 0: No Zero inflation, 1: Constant zero inflation, 2: linear model wrt mean expected counts
+zi_mode <- 2  
+estimate_gamma <- 1  # Whether or not to estimate gamma
+separate_gamma <- 0  # whether of not to have two independent gammas on two sides of Richards function
+if (estimate_gamma == 0){
+  gamma.n <- "0gamma"
+} else if (estimate_gamma == 1){
+  if (separate_gamma == 0){
+    gamma.n <- "1gamma"
+  } else {
+    gamman.n <- "2gamma"
+  }
+}
+
+var_fun     <-  1     # 0 = NB2 (current), 1 = NB1 (linear variance)
+NB.model <- ifelse(var_fun == 0, "NB2", "NB1")
+
+omega_max   <-  20    # For NB1 model. 
+phi_by_era  <-  0     # 0 or 1 = one dispersion value per era
+
+# when phi_by_era == 0, the following two do not matter
+n_era       <-  1    # Define the number of era
+era_of_year <-  rep(1, 23 + length(years))  # set index for n_era.
+#era_of_year = as.integer(start.years >= 1987) + 1L # 1L to keep the vector as integers
+era.n <- paste0(n_era, "era")
 
 stan.input <- make.stan.input(min.dur = min.dur, 
                               years = years, 
@@ -81,10 +99,26 @@ stan.input <- make.stan.input(min.dur = min.dur,
 
 # all models were fit into one file with various switches:
 model.file <- file.path("models//model_Richards_HSSM_mod6.stan")
-model <- paste0("M1a2_1gamma_mod6_NB2_ZI2_2eras")
-#m <- 1
+#model <- paste0("M1a2_1gamma_mod6_NB2_ZI2_2eras")
+model.lkhd <- ifelse(likelihood_NB == 1, "a2", "a1")      
+if (S1_by_season == 1 & S2_by_season == 1){
+  model.M <- "M1"
+} else if (S1_by_season == 1 & S2_by_season == 0){
+  model.M <- "M3"
+} else if (S1_by_season == 0 & S2_by_season == 1){
+  model.M <- "M4"
+} else {
+  model.M <- "M2"
+}
 
-out.file <- paste0("Richards_HSSM_", model, "_stan")
+model <- paste0(model.M, model.lkhd)
+
+out.file <- paste0("Richards_HSSM_", model.version, "_", 
+                   model, "_", 
+                   gamma.n, "_", 
+                   NB.model, 
+                   "_ZI", zi_mode, "_",
+                   era.n, "_stan")
 
 # Compile with aggressive C++ optimization flags
 mod <- cmdstan_model(model.file, 
@@ -106,10 +140,14 @@ if (!file.exists(paste0(RData.dir, out.file, ".rds"))){
     threads_per_chain = 2,
     iter_warmup     = 1500,
     iter_sampling   = 2000,
-    adapt_delta     = 0.90  
+    adapt_delta     = 0.97,
+    max_treedepth = 12
   )
   
   toc <- Sys.time() -  tic
+  check_fit(fit_stan, sd, 
+            paste0(model, "_", estimate_gamma, 
+                   "gamma_", model.version, "_ZI", zi_mode))
   
   fit_stan$save_object(file = paste0(RData.dir, out.file, ".rds"))
   
