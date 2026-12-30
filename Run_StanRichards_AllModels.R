@@ -55,7 +55,8 @@ max.day <- 100
 #   //   S1_by_season  S2_by_season  likelihood_NB      model
 # //        1             1              0/1          M1a1 / M1a2
 # //        0             0              0/1          M2a1 / M2a2
-# //        1             0              0/1          M3a1 / M3a2
+# //        1             0  
+#             0/1          M3a1 / M3a2
 # //        0             1              0/1          M4a1 / M4a2
 
 # To run all models, keep the following three lines:
@@ -72,7 +73,7 @@ zi_mode <- c(0, 1, 2)
 # Now we have mod6, which includes all mod5 plus NB-1 as well as NB phi by era
 model.version <- "mod6"
 
-estimate_gamma <- 1  # 0: fixed at 1.0 or 1: estimated
+estimate_gamma <- 0  # 0: fixed at 1.0 or 1: estimated
 separate_gamma <- 0  # 0: one gamma, 1: two gammas
 if (estimate_gamma == 0){
   gamma.n <- "0gamma"
