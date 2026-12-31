@@ -55,9 +55,9 @@ WinBUGS.input <- data2WinBUGS_input(data.dir = "RData/V3_Dec2026",
 #                    n.burnin = 50000, 
 #                    n.chains = 5)
 
-MCMCparams <- list(n.iter = 200, #100000, #
-                   n.thin = 2, #50,  #80
-                   n.burnin = 50, #60000, #
+MCMCparams <- list(n.iter = 100000, #200, #
+                   n.thin = 50,  #2, #80
+                   n.burnin = 60000, #50, #
                    n.chains = 5)
 # 
 # This set runs quickly. Good to use this set to see if data and model are correct.
